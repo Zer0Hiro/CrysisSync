@@ -1,0 +1,69 @@
+@startuml
+title CrisisSync - Package Diagram
+
+skinparam packageStyle folder
+left to right direction
+
+' ===== Application packages =====
+package client {
+  package boundary as client.boundary {
+  }
+  package control as client.control {
+  }
+}
+
+package common {
+  package entity as common.entity {
+  }
+  package protocol as common.protocol {
+  }
+}
+
+package server {
+  package boundary as server.boundary {
+  }
+  package control as server.control {
+  }
+  package dao as server.dao {
+  }
+}
+
+' ===== External libraries =====
+package "External Libraries" as ext {
+  package javafx {
+  }
+  package ocsf {
+  }
+  package jdbc {
+  }
+}
+
+' ===== Dependencies between own layers (all point toward lower layers, no cycles) =====
+client.boundary ..> client.control : <<import>>
+client.control ..> common.protocol : <<import>>
+client.control ..> common.entity : <<import>>
+common.protocol ..> common.entity : <<import>>
+
+server.boundary ..> server.control : <<import>>
+server.control ..> server.dao : <<import>>
+server.control ..> common.protocol : <<import>>
+server.control ..> common.entity : <<import>>
+server.dao ..> common.entity : <<import>>
+
+' ===== Dependencies on external libraries =====
+client.boundary ..> javafx : <<access>>
+server.boundary ..> javafx : <<access>>
+client.control ..> ocsf : <<access>>
+server.control ..> ocsf : <<access>>
+server.dao ..> jdbc : <<access>>
+
+note as ObserverNote
+  Live updates (control -> boundary) use the
+  Observer pattern: control packages define
+  listener interfaces that the boundary screens
+  implement, so no control -> boundary dependency
+  exists and the layering stays acyclic.
+end note
+ObserverNote .. client.control
+ObserverNote .. server.control
+@enduml
