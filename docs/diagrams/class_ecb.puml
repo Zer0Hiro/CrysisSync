@@ -34,7 +34,7 @@ title CrisisSync - ECB Class Diagram (draft, without OCSF)
 ' =====================================================================
 package "common.entity" {
 
-  enum UserRole <<enumeration>> {
+  enum UserRole {
     SYSTEM_ADMINISTRATOR
     LOGISTICS_OFFICER
     DISPATCHER
@@ -42,7 +42,7 @@ package "common.entity" {
     FIELD_CREW_MEMBER
   }
 
-  enum EventType <<enumeration>> {
+  enum EventType {
     BUILDING_COLLAPSE
     FIRE
     ROAD_ACCIDENT
@@ -50,13 +50,13 @@ package "common.entity" {
     NATURAL_DISASTER
   }
 
-  enum EventStatus <<enumeration>> {
+  enum EventStatus {
     OPEN
     CLOSED
     CANCELLED
   }
 
-  enum TaskState <<enumeration>> {
+  enum TaskState {
     BLOCKED
     READY
     ACTIVE
@@ -64,14 +64,14 @@ package "common.entity" {
     CANCELLED
   }
 
-  enum ResourceStatus <<enumeration>> {
+  enum ResourceStatus {
     AVAILABLE
     RESERVED
     UNAVAILABLE
     OUT_OF_SERVICE
   }
 
-  enum EquipmentType <<enumeration>> {
+  enum EquipmentType {
     AMBULANCE
     FIRE_TRUCK
     BULLDOZER
@@ -79,7 +79,7 @@ package "common.entity" {
     GENERATOR
   }
 
-  enum CrewRole <<enumeration>> {
+  enum CrewRole {
     PARAMEDIC
     HEAVY_EQUIPMENT_OPERATOR
     FIREFIGHTER
@@ -88,17 +88,17 @@ package "common.entity" {
     FIELD_COMMANDER
   }
 
-  enum UnavailabilityReason <<enumeration>> {
+  enum UnavailabilityReason {
     VACATION
     SICKNESS
   }
 
-  enum ReportType <<enumeration>> {
+  enum ReportType {
     SLA_COMPLIANCE
     RESOURCE_UTILIZATION
   }
 
-  enum AuditAction <<enumeration>> {
+  enum AuditAction {
     EVENT_OPENED
     EVENT_CANCELLED
     EVENT_CLOSED
@@ -268,9 +268,24 @@ package "common.entity" {
 }
 
 ' =====================================================================
+' javafx - framework base class (entry point of both applications)
+' =====================================================================
+package "javafx" {
+
+  abstract class Application <<boundary>> {
+    + {abstract} start(primaryStage : Stage) : void
+  }
+
+}
+
+' =====================================================================
 ' client.boundary - JavaFX screens
 ' =====================================================================
 package "client.boundary" {
+
+  class ClientApp <<boundary>> {
+    + start(primaryStage : Stage) : void
+  }
 
   class LoginScreen <<boundary>> {
     - usernameField : TextField
@@ -448,6 +463,10 @@ package "client.control" {
 ' server.boundary - server UI, scheduler, external settlement system
 ' =====================================================================
 package "server.boundary" {
+
+  class ServerApp <<boundary>> {
+    + start(primaryStage : Stage) : void
+  }
 
   class ServerMonitorScreen <<boundary>> {
     - clientsTable : TableView
@@ -654,6 +673,14 @@ Resource <|-- Equipment
 Resource <|-- CrewMember
 Report <|-- SLAReport
 Report <|-- ResourceUtilizationReport
+
+' =====================================================================
+' Relationships - JavaFX entry points
+' =====================================================================
+Application <|-- ClientApp
+Application <|-- ServerApp
+ClientApp "1" -- "1" LoginScreen : opens
+ServerApp "1" -- "1" ServerMonitorScreen : opens
 
 ' =====================================================================
 ' Relationships - client boundary <-> client control
