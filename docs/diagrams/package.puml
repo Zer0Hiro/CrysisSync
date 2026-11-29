@@ -40,14 +40,14 @@ package "External Libraries" as ext {
 
 ' ===== Dependencies between own layers (all point toward lower layers, no cycles) =====
 client.boundary ..> client.control : <<import>>
-client.control ..> common.protocol : <<import>>
-client.control ..> common.entity : <<import>>
+client.control ..> common.protocol : <<access>>
+client.control ..> common.entity : <<access>>
 common.protocol ..> common.entity : <<import>>
 
 server.boundary ..> server.control : <<import>>
-server.control ..> server.dao : <<import>>
-server.control ..> common.protocol : <<import>>
-server.control ..> common.entity : <<import>>
+server.control ..> server.dao : <<access>>
+server.control ..> common.protocol : <<access>>
+server.control ..> common.entity : <<access>>
 server.dao ..> common.entity : <<import>>
 
 ' ===== Dependencies on external libraries =====
