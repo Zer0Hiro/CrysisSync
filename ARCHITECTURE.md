@@ -26,63 +26,112 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 ### 2.2 Class Mapping
 
-| Class                              | Stereotype  |
-|------------------------------------|-------------|
-| **Client**                         |             |
-| LoginScreen                        | boundary    |
-| EventStatusScreen                  | boundary    |
-| ResourceReservationScreen          | boundary    |
-| ReportsScreen                      | boundary    |
-| LoginClientController              | control     |
-| ReservationClientController        | control     |
-| TaskClientController               | control     |
-| ReportClientController             | control     |
-| **Common**                         |             |
-| User                               | entity      |
-| Event                              | entity      |
-| Task                               | entity      |
-| ResourcePackage                    | entity      |
-| Resource (abstract)                | entity      |
-| Equipment                          | entity      |
-| CrewMember                         | entity      |
-| Station                            | entity      |
-| SLAReport                          | entity      |
-| SLAReportRow                       | entity      |
-| UserRole                           | enumeration |
-| EventType                          | enumeration |
-| TaskState                          | enumeration |
-| ResourceStatus                     | enumeration |
-| EquipmentType                      | enumeration |
-| CrewRole                           | enumeration |
-| **Server**                         |             |
-| ServerMonitorScreen                | boundary    |
-| MonthlyReportScheduler             | boundary    |
-| AuthenticationController           | control     |
-| ResourceAllocationController       | control     |
-| TaskManagementController           | control     |
-| NotificationController             | control     |
-| ReportController                   | control     |
-| SLAReportController                | control     |
-| **Infrastructure: OCSF (network)** |             |
-| AbstractClient (OCSF library)      | TBD         |
-| ObservableClient (OCSF library)    | TBD         |
-| AbstractServer (OCSF library)      | TBD         |
-| ConnectionToClient (OCSF library)  | TBD         |
-| CrisisSyncClient                   | control     |
-| CrisisSyncServer                   | control     |
-| Message                            | TBD         |
-| MessageType                        | enumeration |
-| **Infrastructure: Data Access**    |             |
-| DBConnector                        | TBD         |
-| UserDAO                            | TBD         |
-| EventDAO                           | TBD         |
-| TaskDAO                            | TBD         |
-| ResourceDAO                        | TBD         |
-| ReportDAO                          | TBD         |
+| Class                                    | Stereotype  |
+|------------------------------------------|-------------|
+| **Client (client.boundary)**             |             |
+| LoginScreen                              | boundary    |
+| EventStatusScreen                        | boundary    |
+| ResourceReservationScreen                | boundary    |
+| ReplacementEquipmentScreen               | boundary    |
+| OpenEventScreen                          | boundary    |
+| CreateTaskScreen                         | boundary    |
+| TaskTreeScreen                           | boundary    |
+| MyTaskScreen                             | boundary    |
+| ShiftReadinessScreen                     | boundary    |
+| EquipmentPoolScreen                      | boundary    |
+| PersonnelScreen                          | boundary    |
+| UserManagementScreen                     | boundary    |
+| DataLoadScreen                           | boundary    |
+| EventHistoryScreen                       | boundary    |
+| ReportsScreen                            | boundary    |
+| **Client (client.control)**              |             |
+| LoginClientController                    | control     |
+| EventClientController                    | control     |
+| TaskClientController                     | control     |
+| ReservationClientController              | control     |
+| FieldClientController                    | control     |
+| ResourcePoolClientController             | control     |
+| UserManagementClientController           | control     |
+| DataLoadClientController                 | control     |
+| EventHistoryClientController             | control     |
+| ReportClientController                   | control     |
+| **Common (common.entity)**               |             |
+| UserRole                                 | enumeration |
+| EventType                                | enumeration |
+| EventStatus                              | enumeration |
+| TaskState                                | enumeration |
+| ResourceStatus                           | enumeration |
+| EquipmentType                            | enumeration |
+| CrewRole                                 | enumeration |
+| UnavailabilityReason                     | enumeration |
+| ReportType                               | enumeration |
+| AuditAction                              | enumeration |
+| User                                     | entity      |
+| Event                                    | entity      |
+| Task                                     | entity      |
+| ResourcePackage                          | entity      |
+| ResourceReservation                      | entity      |
+| Resource (abstract)                      | entity      |
+| Equipment                                | entity      |
+| CrewMember                               | entity      |
+| Station                                  | entity      |
+| Report (abstract)                        | entity      |
+| SLAReport                                | entity      |
+| SLAReportRow                             | entity      |
+| ResourceUtilizationReport                | entity      |
+| UtilizationReportRow                     | entity      |
+| AuditLogEntry                            | entity      |
+| CostSummary                              | entity      |
+| SettlementApproval                       | entity      |
+| **Server (server.boundary)**             |             |
+| ServerMonitorScreen                      | boundary    |
+| MonthlyReportScheduler                   | boundary    |
+| SettlementService (abstract)             | boundary    |
+| MockSettlementAdapter                    | boundary    |
+| **Server (server.control)**              |             |
+| AuthenticationController                 | control     |
+| EventManagementController                | control     |
+| TaskManagementController                 | control     |
+| ResourceAllocationController             | control     |
+| AllocationStrategy (abstract)            | control     |
+| ProximityAllocationStrategy              | control     |
+| ResourcePoolController                   | control     |
+| NotificationController                   | control     |
+| CostCalculationController                | control     |
+| UserManagementController                 | control     |
+| DataLoadController                       | control     |
+| EventHistoryController                   | control     |
+| AuditLogController                       | control     |
+| ReportController                         | control     |
+| SLAReportController                      | control     |
+| UtilizationReportController              | control     |
+| **Server (server.dao)**                  |             |
+| DBConnector                              | control     |
+| UserDAO                                  | control     |
+| EventDAO                                 | control     |
+| TaskDAO                                  | control     |
+| ResourceDAO                              | control     |
+| AuditLogDAO                              | control     |
+| ReportDAO                                | control     |
+| **Infrastructure: OCSF (network, pending)** |          |
+| AbstractClient (OCSF library)            | TBD         |
+| ObservableClient (OCSF library)          | TBD         |
+| AbstractServer (OCSF library)            | TBD         |
+| ConnectionToClient (OCSF library)        | TBD         |
+| CrisisSyncClient                         | control     |
+| CrisisSyncServer                         | control     |
+| Message                                  | TBD         |
+| MessageType                              | enumeration |
 
 ### 2.3 Communication Rules
 
-<!-- Boundary <-> Control only, DB access via server DAO only, no System class -->
+- A `<<boundary>>` class communicates only with `<<control>>` classes. It is
+  never linked to an `<<entity>>` class or to the data access layer.
+- Server controllers are linked to the entities they manage.
+- The data access classes (`DBConnector` and the DAOs) are `<<control>>`. They
+  belong to the server only and are linked to the entities they map.
+- Only the server holds the MySQL credentials and runs SQL. Clients communicate
+  with the server only through OCSF messages.
 
 ### 2.4 Request Flow
 
@@ -92,21 +141,21 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 ### 3.1 Activity Diagrams
 
-<!-- ![Reserve Resource Package](diagrams/activity_reserve.png) -->
-<!-- ![SLA Report](diagrams/activity_sla_report.png) -->
+<!-- ![Reserve Resource Package](docs/diagrams/activity_reserve.png) -->
+<!-- ![SLA Report](docs/diagrams/activity_sla_report.png) -->
 
 ### 3.2 ECB Class Diagram
 
-<!-- ![Class Diagram](diagrams/class_ecb.png) -->
+<!-- ![Class Diagram](docs/diagrams/class_ecb.png) -->
 
 ### 3.3 Sequence Diagrams
 
-<!-- ![Reserve Resource Package](diagrams/sequence_reserve.png) -->
-<!-- ![SLA Report](diagrams/sequence_sla_report.png) -->
+<!-- ![Reserve Resource Package](docs/diagrams/sequence_reserve.png) -->
+<!-- ![SLA Report](docs/diagrams/sequence_sla_report.png) -->
 
 ### 3.4 Package Diagram
 
-<!-- ![Package Diagram](diagrams/package.png) -->
+<!-- ![Package Diagram](docs/diagrams/package.png) -->
 
 ## 4. Design Pattern
 
