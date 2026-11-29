@@ -25,13 +25,13 @@ else ([Administrator request])
   endif
   |System Administrator|
   if (Administrator action?) then ([Generate report])
-    repeat
-      :Select past reporting month;
-      :Request SLA report\n(<= 3 actions - REQ-25, REQ-31);
-    backward:Prompt for a completed month (REQ-26);
-    repeat while (Selected month has ended?) is ([No]) not ([Yes])
+    :Select past reporting month;
+    note right
+      Only months that have
+      ended are listed (REQ-26)
+    end note
+    :Request SLA report\n(<= 3 actions - REQ-25, REQ-31);
   else ([View existing report])
-    |System Administrator|
     :Select stored SLA report\nby reporting month (REQ-27);
     |ReportController|
     :Retrieve stored SLA report;
@@ -45,17 +45,20 @@ endif
 :Retrieve report data from DB;
 
 ' ===== BEGIN DB-FAILURE =====
-while (DB and server available?) is ([Unavailable / timeout])
+if (DB and server available?) then ([Unavailable / timeout])
   group Exception: DB / server unavailable (REQ-29, TEST-06) {
-    :Abort generation and log failure;
-    fork
-      :Send failure alert to\nSystem Administrator;
-    fork again
-      :Wait until DB and server\nare available again;
-    end fork
-    :Retry report data retrieval\n(<= 5 min after recovery);
+    repeat
+      :Abort generation and log failure;
+      fork
+        :Send failure alert to\nSystem Administrator;
+      fork again
+        :Wait until DB and server\nare available again;
+      end fork
+      :Retry report data retrieval\n(<= 5 min after recovery);
+    repeat while (DB and server available?) is ([Unavailable / timeout]) not ([Available])
   }
-endwhile ([Available])
+else ([Available])
+endif
 ' ===== END DB-FAILURE =====
 
 |SLAReportGenerator|
