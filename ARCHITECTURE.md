@@ -62,7 +62,8 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | TaskManagementController           | control     |
 | NotificationController             | control     |
 | ReportController                   | control     |
-| SLAReportController                | control     |
+| ReportGenerator (abstract)         | control     |
+| SLAReportGenerator                 | control     |
 | **Infrastructure: OCSF (network)** |             |
 | AbstractClient (OCSF library)      | TBD         |
 | ObservableClient (OCSF library)    | TBD         |
