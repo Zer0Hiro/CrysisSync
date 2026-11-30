@@ -107,8 +107,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | EventHistoryController                      | control     |
 | AuditLogController                          | control     |
 | ReportController                            | control     |
-| SLAReportController                         | control     |
-| UtilizationReportController                 | control     |
+| ReportGenerator (abstract)                  | control     |
+| SLAReportGenerator                          | control     |
+| UtilizationReportGenerator                  | control     |
 | **Server (server.dao)**                     |             |
 | DBConnector                                 | control     |
 | UserDAO                                     | control     |
