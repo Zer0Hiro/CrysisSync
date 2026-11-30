@@ -183,7 +183,6 @@ package "common.entity" {
   abstract class Resource <<entity>> {
     - resourceId : int
     - status : ResourceStatus
-    - version : int
     + isAvailable() : boolean
     + reserve() : void
     + release() : void
@@ -586,14 +585,18 @@ package "server.control" {
     + retryMissingReports() : void
   }
 
-  class SLAReportController <<control>> {
-    + produceSlaReport(month : YearMonth) : SLAReport
+  abstract class ReportGenerator <<control>> {
+    + {abstract} generate(month : YearMonth) : Report
+  }
+
+  class SLAReportGenerator <<control>> {
+    + generate(month : YearMonth) : Report
     - selectEventsClosedIn(month : YearMonth) : List<Event>
     - computeAverageByType(events : List<Event>) : List<SLAReportRow>
   }
 
-  class UtilizationReportController <<control>> {
-    + produceUtilizationReport(month : YearMonth) : ResourceUtilizationReport
+  class UtilizationReportGenerator <<control>> {
+    + generate(month : YearMonth) : Report
   }
 }
 
@@ -730,8 +733,9 @@ ResourceAllocationController "1" -- "1" AuditLogController : records
 TaskManagementController "1" -- "1" AuthenticationController : authorizes with
 ReportController "1" -- "1" AuthenticationController : authorizes with
 ReportController "1" -- "1" NotificationController : alerts via
-ReportController "1" -- "1" SLAReportController : produces with
-ReportController "1" -- "1" UtilizationReportController : produces with
+ReportController "1" -- "1..*" ReportGenerator : produces with
+ReportGenerator <|-- SLAReportGenerator
+ReportGenerator <|-- UtilizationReportGenerator
 
 ' =====================================================================
 ' Relationships - server control <-> DAO
@@ -752,8 +756,8 @@ EventHistoryController "1" -- "1" EventDAO : reads
 EventHistoryController "1" -- "1" AuditLogDAO : reads
 AuditLogController "1" -- "1" AuditLogDAO : persists
 ReportController "1" -- "1" ReportDAO : stores
-SLAReportController "1" -- "1" EventDAO : reads
-UtilizationReportController "1" -- "1" ResourceDAO : reads
+SLAReportGenerator "1" -- "1" EventDAO : reads
+UtilizationReportGenerator "1" -- "1" ResourceDAO : reads
 
 ' =====================================================================
 ' Relationships - server control <-> entity
@@ -770,8 +774,8 @@ CostCalculationController "1" -- "0..*" CostSummary : produces
 AuditLogController "1" -- "0..*" AuditLogEntry : creates
 EventHistoryController "1" -- "0..*" AuditLogEntry : reads
 ReportController "1" -- "0..*" Report : stores
-SLAReportController "1" -- "0..*" SLAReport : produces
-UtilizationReportController "1" -- "0..*" ResourceUtilizationReport : produces
+SLAReportGenerator "1" -- "0..*" SLAReport : produces
+UtilizationReportGenerator "1" -- "0..*" ResourceUtilizationReport : produces
 
 ' =====================================================================
 ' Relationships - DAO <-> entity
@@ -814,8 +818,9 @@ ReportDAO "0..*" -- "1" DBConnector : connects via
 '   simulate the National Clearing & Settlement System,
 '   including a rejected payment.
 ' [Report]
-'   Extensibility: abstract Report.
-'   Serves the project story: adding a new report
+'   Extensibility: abstract Report + abstract ReportGenerator.
+'   A new report = one Report subclass + one ReportGenerator
+'   subclass. Serves the project story: adding a new report
 '   must require minimal development.
 ' [ServerMonitorScreen]
 '   Pending (OCSF): client controllers reach server
