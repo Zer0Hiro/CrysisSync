@@ -1,18 +1,22 @@
 @startuml
 ' =====================================================================
 ' CrisisSync - ECB Class Diagram (Assignment 2, Part A, section 2)
-' Draft 1 - without OCSF infrastructure classes (pending clarification).
+' Draft 2 - reduced layout, without OCSF infrastructure classes
+' (pending clarification).
 ' Course rules applied:
 '   - No "System" class.
 '   - Boundary talks only to Control (never to Entity or DAO).
-'   - Control never depends on Boundary: control packages define listener
-'     interfaces (Observer) that the screens implement (see package.puml).
+'   - Control never depends on Boundary: the screens implement the
+'     ClientListener / ServerMonitorListener interfaces (Observer)
+'     that are defined in the control packages (see package.puml).
 '   - The only arrow is generalization (<|--). Associations: --, o--, *--.
 '   - No trivial operations (empty constructors, getters, setters).
+'   - Boundary classes show only their operations (no JavaFX widget fields).
 '   - Concurrency: pessimistic locking (SELECT ... FOR UPDATE inside one
-'     JDBC transaction in ResourceDAO), so no version parameters in signatures.
-'   - DAO classes are <<control>>: the course rule keeps the data layer apart
-'     from <<boundary>>, and DAOs are linked to the entities they map.
+'     JDBC transaction in ResourceDAO), so no version fields or parameters.
+'   - DAO classes are <<control>>. They are linked to the controllers that
+'     use them and to DBConnector; the entities they map appear in their
+'     method signatures.
 ' =====================================================================
 
 set separator none
@@ -29,7 +33,7 @@ skinparam class {
   BorderColor<<entity>> #3F8F5A
 }
 
-title CrisisSync - ECB Class Diagram (draft, without OCSF)
+title CrisisSync - ECB Class Diagram (without OCSF)
 
 ' =====================================================================
 ' common.entity - enumerations
@@ -100,23 +104,6 @@ package "common.entity" {
     RESOURCE_UTILIZATION
   }
 
-  enum AuditAction {
-    EVENT_OPENED
-    EVENT_CANCELLED
-    EVENT_CLOSED
-    SETTLEMENT_REJECTED
-    TASK_CREATED
-    TASK_STATE_CHANGED
-    RESOURCES_RESERVED
-    RESOURCES_RELEASED
-    RESOURCE_STATUS_UPDATED
-    EQUIPMENT_TRANSFERRED
-    CREW_AVAILABILITY_UPDATED
-    SHIFT_STARTED
-    USER_ACCOUNT_CHANGED
-    DATA_LOADED
-  }
-
 ' =====================================================================
 ' common.entity - entities
 ' =====================================================================
@@ -142,10 +129,15 @@ package "common.entity" {
     - closedAt : LocalDateTime
     - cancelledAt : LocalDateTime
     - status : EventStatus
+    - costBreakdown : Map<String, Double>
+    - totalCost : double
+    - settlementToken : String
+    - settledAt : LocalDateTime
     + isOpen() : boolean
     + allTasksFinal() : boolean
     + countCompletedTasks() : int
     + computeLastTaskClosure() : LocalDateTime
+    + recordSettlement(token : String, breakdown : Map<String, Double>) : void
   }
 
   class Task <<entity>> {
@@ -219,45 +211,21 @@ package "common.entity" {
     + distanceTo(latitude : double, longitude : double) : double
   }
 
-  abstract class Report <<entity>> {
+  class Report <<entity>> {
     - reportId : int
+    - type : ReportType
     - reportMonth : YearMonth
     - generatedAt : LocalDateTime
     - onDemand : boolean
-  }
-
-  class SLAReport <<entity>> {
-    + addRow(row : SLAReportRow) : void
-  }
-
-  class SLAReportRow <<entity>> {
-    - eventType : EventType
-    - eventCount : int
-    - averageResolutionMinutes : double
-  }
-
-  class ResourceUtilizationReport <<entity>> {
-    + addRow(row : UtilizationReportRow) : void
-  }
-
-  class UtilizationReportRow <<entity>> {
-    - category : String
-    - utilizationPercent : double
+    - rows : Map<String, Double>
+    + addRow(label : String, value : double) : void
   }
 
   class AuditLogEntry <<entity>> {
     - entryId : int
     - timestamp : LocalDateTime
-    - action : AuditAction
+    - action : String
     - details : String
-  }
-
-  class CostSummary <<entity>> {
-    - personnelHours : double
-    - engineHours : double
-    - consumablesCost : double
-    - totalCost : double
-    + calculateTotal() : double
   }
 
   class ReservationResult <<entity>> {
@@ -266,48 +234,20 @@ package "common.entity" {
     - conflictingResourceId : int
     - message : String
   }
-
-  class SettlementApproval <<entity>> {
-    - approvalId : int
-    - transactionToken : String
-    - approvedAt : LocalDateTime
-    - amount : double
-  }
 }
 
 ' =====================================================================
-' javafx - framework base class (entry point of both applications)
-' =====================================================================
-package "javafx" {
-
-  abstract class Application <<boundary>> {
-    + {abstract} start(primaryStage : Stage) : void
-  }
-
-}
-
-' =====================================================================
-' client.boundary - JavaFX screens
+' client.boundary - JavaFX screens (one per actor / area)
 ' =====================================================================
 package "client.boundary" {
 
-  class ClientApp <<boundary>> {
-    + start(primaryStage : Stage) : void
-  }
-
   class LoginScreen <<boundary>> {
-    - usernameField : TextField
-    - passwordField : PasswordField
-    - serverIpField : TextField
-    - serverPortField : TextField
     + onLoginClicked() : void
     + showLoginError(message : String) : void
     + clearPassword() : void
   }
 
   class EventStatusScreen <<boundary>> {
-    - taskTree : TreeTableView
-    - progressLabel : Label
     + showEvent(eventId : int) : void
     + refreshTask(taskId : int) : void
     + highlightOverdueTasks() : void
@@ -322,90 +262,46 @@ package "client.boundary" {
     + showMissingEquipmentAlert(taskId : int) : void
   }
 
-  class ResourceReservationScreen <<boundary>> {
-    - availableResourcesTable : TableView
-    - criterionComboBox : ComboBox
-    + onConfirmReservation() : void
-    + onAutoAllocateClicked() : void
-    + showSuccess(message : String) : void
-    + showConflict(message : String) : void
+  class EventEditorScreen <<boundary>> {
+    + onCreateEventClicked() : void
+    + onSaveTaskClicked() : void
+    + onSaveDependenciesClicked() : void
+    + showPackageError(message : String) : void
+    + showCycleError(taskNames : List<String>) : void
   }
 
-  class ReplacementEquipmentScreen <<boundary>> {
-    - replacementsTable : TableView
+  class ReservationScreen <<boundary>> {
+    + onConfirmReservation() : void
+    + onAutoAllocateClicked() : void
     + onSelectReplacementClicked() : void
     + showSuccess(message : String) : void
     + showConflict(message : String) : void
   }
 
-  class OpenEventScreen <<boundary>> {
-    - nameField : TextField
-    - typeComboBox : ComboBox
-    - locationField : TextField
-    + onCreateEventClicked() : void
-  }
-
-  class CreateTaskScreen <<boundary>> {
-    - nameField : TextField
-    - durationField : TextField
-    - packageTable : TableView
-    + onSaveTaskClicked() : void
-    + showPackageError(message : String) : void
-  }
-
-  class TaskTreeScreen <<boundary>> {
-    - dependencyTree : TreeView
-    + onSaveDependenciesClicked() : void
-    + showCycleError(taskNames : List<String>) : void
-  }
-
-  class MyTaskScreen <<boundary>> {
-    - taskDetailsPane : GridPane
+  class FieldScreen <<boundary>> {
     + showTaskDetails(taskId : int) : void
     + onReportMalfunctionClicked() : void
-  }
-
-  class ShiftReadinessScreen <<boundary>> {
-    - readinessToggle : ToggleButton
     + onStartShiftClicked() : void
   }
 
-  class EquipmentPoolScreen <<boundary>> {
-    - equipmentTable : TableView
+  class ResourcePoolScreen <<boundary>> {
     + onUpdateStatusClicked() : void
     + onTransferClicked() : void
-  }
-
-  class PersonnelScreen <<boundary>> {
-    - crewTable : TableView
     + onUpdateAvailabilityClicked() : void
   }
 
-  class UserManagementScreen <<boundary>> {
-    - usersTable : TableView
+  class AdminScreen <<boundary>> {
     + onSaveUserClicked() : void
-  }
-
-  class DataLoadScreen <<boundary>> {
-    - filePathField : TextField
     + onLoadFileClicked() : void
     + showLoadSummary(users : int, crew : int, equipment : int) : void
-  }
-
-  class EventHistoryScreen <<boundary>> {
-    - eventsTable : TableView
-    - timelineList : ListView
     + onFilterClicked() : void
     + onEventSelected() : void
   }
 
   class ReportsScreen <<boundary>> {
-    - monthPicker : ComboBox
-    - reportTable : TableView
-    - utilizationChart : BarChart
     + onGenerateClicked() : void
     + onViewReportClicked() : void
-    + showError(message : String) : void
+    + showReport(rows : Map<String, Double>, asChart : boolean) : void
   }
 }
 
@@ -413,6 +309,11 @@ package "client.boundary" {
 ' client.control
 ' =====================================================================
 package "client.control" {
+
+  interface ClientListener <<control>> {
+    + onServerResponse(response : Object) : void
+    + showError(message : String) : void
+  }
 
   class LoginClientController <<control>> {
     + login(username : String, password : String, host : String, port : int) : void
@@ -422,9 +323,6 @@ package "client.control" {
     + openEvent(name : String, type : EventType, location : String) : void
     + cancelEvent(eventId : int) : void
     + closeEvent(eventId : int) : void
-  }
-
-  class TaskClientController <<control>> {
     + loadEventStatus(eventId : int) : void
     + reportTaskCompletion(taskId : int) : void
     + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage, prerequisiteIds : List<Integer>) : void
@@ -450,15 +348,9 @@ package "client.control" {
     + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
   }
 
-  class UserManagementClientController <<control>> {
+  class AdminClientController <<control>> {
     + saveUser(username : String, fullName : String, role : UserRole) : void
-  }
-
-  class DataLoadClientController <<control>> {
     + loadInitialData(filePath : String) : void
-  }
-
-  class EventHistoryClientController <<control>> {
     + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : void
     + loadEventTimeline(eventId : int) : void
   }
@@ -467,46 +359,6 @@ package "client.control" {
     + requestReports(month : YearMonth) : void
     + viewReport(month : YearMonth, type : ReportType) : void
   }
-
-  interface LoginListener <<control>> {
-    + showLoginError(message : String) : void
-    + clearPassword() : void
-  }
-
-  interface EventStatusListener <<control>> {
-    + showEvent(eventId : int) : void
-    + refreshTask(taskId : int) : void
-    + highlightOverdueTasks() : void
-    + confirmCancellation(taskCount : int) : boolean
-    + showOpenTasks(taskNames : List<String>) : void
-    + showSettlementRejected(reason : String) : void
-    + showMissingEquipmentAlert(taskId : int) : void
-  }
-
-  interface ReservationListener <<control>> {
-    + showSuccess(message : String) : void
-    + showConflict(message : String) : void
-  }
-
-  interface TaskFormListener <<control>> {
-    + showPackageError(message : String) : void
-  }
-
-  interface TaskTreeListener <<control>> {
-    + showCycleError(taskNames : List<String>) : void
-  }
-
-  interface MyTaskListener <<control>> {
-    + showTaskDetails(taskId : int) : void
-  }
-
-  interface DataLoadListener <<control>> {
-    + showLoadSummary(users : int, crew : int, equipment : int) : void
-  }
-
-  interface ReportListener <<control>> {
-    + showError(message : String) : void
-  }
 }
 
 ' =====================================================================
@@ -514,13 +366,7 @@ package "client.control" {
 ' =====================================================================
 package "server.boundary" {
 
-  class ServerApp <<boundary>> {
-    + start(primaryStage : Stage) : void
-  }
-
   class ServerMonitorScreen <<boundary>> {
-    - clientsTable : TableView
-    - auditLogArea : TextArea
     + updateClientStatus(host : String, ip : String, status : String) : void
     + appendLog(entry : String) : void
   }
@@ -533,9 +379,7 @@ package "server.boundary" {
 
   class MockSettlementAdapter <<boundary>> {
     - simulateRejection : boolean
-    - lastRejectionReason : String
     + requestSettlement(eventId : int, totalCost : double) : String
-    + getRejectionReason() : String
   }
 }
 
@@ -543,6 +387,11 @@ package "server.boundary" {
 ' server.control - business logic
 ' =====================================================================
 package "server.control" {
+
+  interface ServerMonitorListener <<control>> {
+    + updateClientStatus(host : String, ip : String, status : String) : void
+    + appendLog(entry : String) : void
+  }
 
   class AuthenticationController <<control>> {
     + authenticate(username : String, password : String) : User
@@ -553,12 +402,12 @@ package "server.control" {
     + openEvent(name : String, type : EventType, location : String, openedBy : User) : Event
     + cancelEvent(eventId : int) : void
     + closeEvent(eventId : int) : boolean
+    - calculateOperatingCosts(eventId : int) : Map<String, Double>
     - handleSettlementRejection(eventId : int, reason : String) : void
   }
 
   abstract class SettlementService <<control>> {
     + {abstract} requestSettlement(eventId : int, totalCost : double) : String
-    + {abstract} getRejectionReason() : String
   }
 
   class TaskManagementController <<control>> {
@@ -607,27 +456,17 @@ package "server.control" {
     + notifyReportFailure(month : YearMonth, reason : String) : void
   }
 
-  class CostCalculationController <<control>> {
-    + calculateOperatingCosts(eventId : int) : CostSummary
+  class AuditLogController <<control>> {
+    + record(user : User, eventId : int, action : String, details : String) : void
   }
 
-  class UserManagementController <<control>> {
+  class AdminController <<control>> {
     + saveUser(username : String, fullName : String, role : UserRole) : User
     + deactivateUser(userId : int) : void
-  }
-
-  class DataLoadController <<control>> {
     + loadInitialData(filePath : String) : int
     - validateRecords(filePath : String) : boolean
-  }
-
-  class EventHistoryController <<control>> {
     + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
     + loadTimeline(eventId : int) : List<AuditLogEntry>
-  }
-
-  class AuditLogController <<control>> {
-    + record(user : User, eventId : int, action : AuditAction, details : String) : void
   }
 
   class ReportController <<control>> {
@@ -645,16 +484,11 @@ package "server.control" {
   class SLAReportGenerator <<control>> {
     + generate(month : YearMonth) : Report
     - selectEventsClosedIn(month : YearMonth) : List<Event>
-    - computeAverageByType(events : List<Event>) : List<SLAReportRow>
+    - computeAverageByType(events : List<Event>) : Map<EventType, Double>
   }
 
   class UtilizationReportGenerator <<control>> {
     + generate(month : YearMonth) : Report
-  }
-
-  interface ServerMonitorListener <<control>> {
-    + updateClientStatus(host : String, ip : String, status : String) : void
-    + appendLog(entry : String) : void
   }
 }
 
@@ -677,18 +511,16 @@ package "server.dao" {
   }
 
   class EventDAO <<control>> {
-    + save(event : Event) : void
+    + saveEvent(event : Event) : void
     + findEventsWithLastTaskClosedIn(month : YearMonth) : List<Event>
     + search(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
-    + saveSettlement(eventId : int, approval : SettlementApproval) : void
-  }
-
-  class TaskDAO <<control>> {
-    + findById(taskId : int) : Task
-    + save(task : Task) : void
-    + updateState(taskId : int, state : TaskState) : void
+    + findTask(taskId : int) : Task
+    + saveTask(task : Task) : void
+    + updateTaskState(taskId : int, state : TaskState) : void
     + findDependents(taskId : int) : List<Task>
     + savePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
+    + saveAuditEntry(entry : AuditLogEntry) : void
+    + findAuditByEvent(eventId : int) : List<AuditLogEntry>
   }
 
   class ResourceDAO <<control>> {
@@ -698,12 +530,8 @@ package "server.dao" {
     + findNearestAvailableEquipment(type : EquipmentType, latitude : double, longitude : double, excludedIds : List<Integer>) : List<Equipment>
     + findNearestAvailableCrew(role : CrewRole, latitude : double, longitude : double, excludedIds : List<Integer>) : List<CrewMember>
     + findReservationsIn(month : YearMonth) : List<ResourceReservation>
+    + findReservationsOfEvent(eventId : int) : List<ResourceReservation>
     + bulkInsert(resources : List<Resource>) : void
-  }
-
-  class AuditLogDAO <<control>> {
-    + save(entry : AuditLogEntry) : void
-    + findByEvent(eventId : int) : List<AuditLogEntry>
   }
 
   class ReportDAO <<control>> {
@@ -724,96 +552,71 @@ ResourceReservation "0..*" -- "1" Resource : reserves
 Resource "0..*" -- "1" Station : located at
 ' Field Commander and Field Crew Member users are also crew resources.
 User "0..1" -- "0..1" CrewMember : acts as
-Event "1" -- "0..1" SettlementApproval : settled by
 AuditLogEntry "0..*" -- "1" User : performed by
 AuditLogEntry "0..*" -- "0..1" Event : refers to
-SLAReport "1" *-- "0..*" SLAReportRow : contains
-ResourceUtilizationReport "1" *-- "0..*" UtilizationReportRow : contains
 
 Resource <|-- Equipment
 Resource <|-- CrewMember
-Report <|-- SLAReport
-Report <|-- ResourceUtilizationReport
-
-' =====================================================================
-' Relationships - JavaFX entry points
-' =====================================================================
-Application <|-- ClientApp
-Application <|-- ServerApp
-ClientApp "1" -- "1" LoginScreen : opens
-ServerApp "1" -- "1" ServerMonitorScreen : opens
 
 ' =====================================================================
 ' Relationships - client boundary <-> client control
 ' =====================================================================
 LoginScreen "1" -- "1" LoginClientController : uses
-EventStatusScreen "1" -- "1" TaskClientController : uses
-EventStatusScreen "1" -- "1" ReservationClientController : uses
 EventStatusScreen "1" -- "1" EventClientController : uses
-ResourceReservationScreen "1" -- "1" ReservationClientController : uses
-ReplacementEquipmentScreen "1" -- "1" ReservationClientController : uses
-OpenEventScreen "1" -- "1" EventClientController : uses
-CreateTaskScreen "1" -- "1" TaskClientController : uses
-TaskTreeScreen "1" -- "1" TaskClientController : uses
-MyTaskScreen "1" -- "1" FieldClientController : uses
-ShiftReadinessScreen "1" -- "1" FieldClientController : uses
-EquipmentPoolScreen "1" -- "1" ResourcePoolClientController : uses
-PersonnelScreen "1" -- "1" ResourcePoolClientController : uses
-UserManagementScreen "1" -- "1" UserManagementClientController : uses
-DataLoadScreen "1" -- "1" DataLoadClientController : uses
-EventHistoryScreen "1" -- "1" EventHistoryClientController : uses
+EventStatusScreen "1" -- "1" ReservationClientController : uses
+EventEditorScreen "1" -- "1" EventClientController : uses
+ReservationScreen "1" -- "1" ReservationClientController : uses
+FieldScreen "1" -- "1" FieldClientController : uses
+ResourcePoolScreen "1" -- "1" ResourcePoolClientController : uses
+AdminScreen "1" -- "1" AdminClientController : uses
 ReportsScreen "1" -- "1" ReportClientController : uses
 
 ' =====================================================================
-' Relationships - Observer: screens implement control-side listeners
-' (control -> boundary only through these interfaces)
+' Relationships - Observer: every screen implements ClientListener
+' (control -> boundary only through this interface)
 ' =====================================================================
-LoginListener <|-- LoginScreen
-EventStatusListener <|-- EventStatusScreen
-ReservationListener <|-- ResourceReservationScreen
-ReservationListener <|-- ReplacementEquipmentScreen
-TaskFormListener <|-- CreateTaskScreen
-TaskTreeListener <|-- TaskTreeScreen
-MyTaskListener <|-- MyTaskScreen
-DataLoadListener <|-- DataLoadScreen
-ReportListener <|-- ReportsScreen
-ServerMonitorListener <|-- ServerMonitorScreen
+ClientListener <|-- LoginScreen
+ClientListener <|-- EventStatusScreen
+ClientListener <|-- EventEditorScreen
+ClientListener <|-- ReservationScreen
+ClientListener <|-- FieldScreen
+ClientListener <|-- ResourcePoolScreen
+ClientListener <|-- AdminScreen
+ClientListener <|-- ReportsScreen
 
-LoginClientController "1" -- "0..1" LoginListener : notifies
-TaskClientController "1" -- "0..*" EventStatusListener : notifies
-EventClientController "1" -- "0..*" EventStatusListener : notifies
-ReservationClientController "1" -- "0..*" ReservationListener : notifies
-TaskClientController "1" -- "0..1" TaskFormListener : notifies
-TaskClientController "1" -- "0..1" TaskTreeListener : notifies
-FieldClientController "1" -- "0..1" MyTaskListener : notifies
-DataLoadClientController "1" -- "0..1" DataLoadListener : notifies
-ReportClientController "1" -- "0..1" ReportListener : notifies
-AuditLogController "1" -- "0..1" ServerMonitorListener : notifies
+LoginClientController "1" -- "0..*" ClientListener : notifies
+EventClientController "1" -- "0..*" ClientListener : notifies
+ReservationClientController "1" -- "0..*" ClientListener : notifies
+FieldClientController "1" -- "0..*" ClientListener : notifies
+ResourcePoolClientController "1" -- "0..*" ClientListener : notifies
+AdminClientController "1" -- "0..*" ClientListener : notifies
+ReportClientController "1" -- "0..*" ClientListener : notifies
 
 ' =====================================================================
 ' Relationships - server boundary <-> server control
 ' =====================================================================
 MonthlyReportScheduler "1" -- "1" ReportController : triggers
 SettlementService <|-- MockSettlementAdapter
+ServerMonitorListener <|-- ServerMonitorScreen
+AuditLogController "1" -- "0..1" ServerMonitorListener : notifies
 
 ' =====================================================================
 ' Relationships - server control <-> server control
 ' =====================================================================
 ResourceAllocationController "1" -- "1" AllocationStrategy : selects with
-EventManagementController "1" -- "1" SettlementService : settles via
 AllocationStrategy <|-- ProximityAllocationStrategy
+EventManagementController "1" -- "1" SettlementService : settles via
 ResourceAllocationController "1" -- "1" NotificationController : notifies
 TaskManagementController "1" -- "1" ResourceAllocationController : delegates reservation to
 TaskManagementController "1" -- "1" NotificationController : notifies
 EventManagementController "1" -- "1" TaskManagementController : cancels tasks via
-EventManagementController "1" -- "1" CostCalculationController : calculates with
-EventManagementController "1" -- "1" AuditLogController : records
 EventManagementController "1" -- "1" NotificationController : notifies
-ResourcePoolController "1" -- "1" AuditLogController : records
 ResourcePoolController "1" -- "1" NotificationController : notifies
-UserManagementController "1" -- "1" AuditLogController : records
+EventManagementController "1" -- "1" AuditLogController : records
 TaskManagementController "1" -- "1" AuditLogController : records
 ResourceAllocationController "1" -- "1" AuditLogController : records
+ResourcePoolController "1" -- "1" AuditLogController : records
+AdminController "1" -- "1" AuditLogController : records
 TaskManagementController "1" -- "1" AuthenticationController : authorizes with
 ReportController "1" -- "1" AuthenticationController : authorizes with
 ReportController "1" -- "1" NotificationController : alerts via
@@ -826,63 +629,39 @@ ReportGenerator <|-- UtilizationReportGenerator
 ' =====================================================================
 AuthenticationController "1" -- "1" UserDAO : reads
 ResourceAllocationController "1" -- "1" ResourceDAO : locks and updates
-ResourceAllocationController "1" -- "1" TaskDAO : updates
-TaskManagementController "1" -- "1" TaskDAO : persists
+ResourceAllocationController "1" -- "1" EventDAO : updates task state
+ProximityAllocationStrategy "1" -- "1" ResourceDAO : queries candidates
+TaskManagementController "1" -- "1" EventDAO : persists tasks
 TaskManagementController "1" -- "1" ResourceDAO : releases
 EventManagementController "1" -- "1" EventDAO : persists
+EventManagementController "1" -- "1" ResourceDAO : reads usage
 ResourcePoolController "1" -- "1" ResourceDAO : updates
-CostCalculationController "1" -- "1" EventDAO : reads
-CostCalculationController "1" -- "1" ResourceDAO : reads
-UserManagementController "1" -- "1" UserDAO : persists
-DataLoadController "1" -- "1" UserDAO : loads into
-DataLoadController "1" -- "1" ResourceDAO : loads into
-EventHistoryController "1" -- "1" EventDAO : reads
-EventHistoryController "1" -- "1" AuditLogDAO : reads
-AuditLogController "1" -- "1" AuditLogDAO : persists
+AdminController "1" -- "1" UserDAO : persists
+AdminController "1" -- "1" ResourceDAO : loads into
+AdminController "1" -- "1" EventDAO : reads history
+AuditLogController "1" -- "1" EventDAO : persists entries
 ReportController "1" -- "1" ReportDAO : stores
 SLAReportGenerator "1" -- "1" EventDAO : reads
 UtilizationReportGenerator "1" -- "1" ResourceDAO : reads
-ProximityAllocationStrategy "1" -- "1" ResourceDAO : queries candidates
+
+UserDAO "0..*" -- "1" DBConnector : connects via
+EventDAO "0..*" -- "1" DBConnector : connects via
+ResourceDAO "0..*" -- "1" DBConnector : connects via
+ReportDAO "0..*" -- "1" DBConnector : connects via
 
 ' =====================================================================
 ' Relationships - server control <-> entity
 ' =====================================================================
 AuthenticationController "1" -- "0..*" User : authenticates
-UserManagementController "1" -- "0..*" User : manages
+AdminController "1" -- "0..*" User : manages
 EventManagementController "1" -- "0..*" Event : manages
-EventManagementController "1" -- "0..*" SettlementApproval : stores
 TaskManagementController "1" -- "0..*" Task : manages
 ResourceAllocationController "1" -- "0..*" ResourcePackage : reserves
-ResourceAllocationController "1" -- "0..*" Resource : allocates
 ResourceAllocationController "1" -- "0..*" ReservationResult : returns
 ResourcePoolController "1" -- "0..*" Resource : updates
-CostCalculationController "1" -- "0..*" CostSummary : produces
 AuditLogController "1" -- "0..*" AuditLogEntry : creates
-EventHistoryController "1" -- "0..*" AuditLogEntry : reads
 ReportController "1" -- "0..*" Report : stores
-SLAReportGenerator "1" -- "0..*" SLAReport : produces
-UtilizationReportGenerator "1" -- "0..*" ResourceUtilizationReport : produces
-
-' =====================================================================
-' Relationships - DAO <-> entity
-' =====================================================================
-UserDAO "1" -- "0..*" User : maps
-EventDAO "1" -- "0..*" Event : maps
-EventDAO "1" -- "0..*" SettlementApproval : maps
-TaskDAO "1" -- "0..*" Task : maps
-TaskDAO "1" -- "0..*" ResourcePackage : maps
-ResourceDAO "1" -- "0..*" Resource : maps
-ResourceDAO "1" -- "0..*" ResourceReservation : maps
-ResourceDAO "1" -- "0..*" Station : maps
-AuditLogDAO "1" -- "0..*" AuditLogEntry : maps
-ReportDAO "1" -- "0..*" Report : maps
-
-UserDAO "0..*" -- "1" DBConnector : connects via
-EventDAO "0..*" -- "1" DBConnector : connects via
-TaskDAO "0..*" -- "1" DBConnector : connects via
-ResourceDAO "0..*" -- "1" DBConnector : connects via
-AuditLogDAO "0..*" -- "1" DBConnector : connects via
-ReportDAO "0..*" -- "1" DBConnector : connects via
+ReportGenerator "1" -- "0..*" Report : produces
 
 ' =====================================================================
 ' Notes to add manually in Visual Paradigm (Note + Anchor to the class).
@@ -903,26 +682,30 @@ ReportDAO "0..*" -- "1" DBConnector : connects via
 '   The target lives in server.control so the controller depends
 '   only on control; the boundary adapter implements it
 '   (boundary -> control dependency, no cycle). The signature uses
-'   only primitives (token / rejection reason), so the boundary
-'   never touches entity classes; EventManagementController builds
-'   the SettlementApproval.
+'   only primitives (returns the transaction token; a rejection is
+'   thrown as SettlementRejectedException(reason)), so the boundary
+'   never touches entity classes; EventManagementController stores
+'   the token and the cost breakdown on Event.
 '   Serves project story, implementation note 4:
 '   simulate the National Clearing & Settlement System,
 '   including a rejected payment.
-' [Listeners]
+' [ClientListener]
 '   Design Pattern: Observer
-'   Subjects: client controllers, AuditLogController
-'   Observers: the screens, through the *Listener interfaces
-'   defined in client.control / server.control.
+'   Subjects: the client controllers (later: the OCSF client)
+'   Observers: all screens, through ClientListener.
 '   Serves REQ-17 (live push to status screens) and keeps the
 '   layering of package.puml acyclic (no control -> boundary).
 '   A reservation conflict is answered only to the requesting
 '   client (ReservationResult); broadcast happens only on success.
-' [Report]
-'   Extensibility: abstract Report + abstract ReportGenerator.
-'   A new report = one Report subclass + one ReportGenerator
-'   subclass. Serves the project story: adding a new report
-'   must require minimal development.
+' [ReportGenerator]
+'   Extensibility: one Report entity (type + rows) and an abstract
+'   ReportGenerator. A new report = one ReportGenerator subclass and
+'   one ReportType value. Serves the project story: adding a new
+'   report must require minimal development.
+' [Entry points]
+'   ClientApp / ServerApp (JavaFX Application) only load the first
+'   screen (LoginScreen / ServerMonitorScreen); they hold no logic
+'   and are not drawn.
 ' [ServerMonitorScreen]
 '   Pending (OCSF): client controllers reach server
 '   controllers through CrisisSyncClient / CrisisSyncServer
