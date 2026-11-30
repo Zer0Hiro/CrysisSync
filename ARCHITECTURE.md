@@ -58,6 +58,14 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | DataLoadClientController                    | control     |
 | EventHistoryClientController                | control     |
 | ReportClientController                      | control     |
+| LoginListener (interface)                   | control     |
+| EventStatusListener (interface)             | control     |
+| ReservationListener (interface)             | control     |
+| TaskFormListener (interface)                | control     |
+| TaskTreeListener (interface)                | control     |
+| MyTaskListener (interface)                  | control     |
+| DataLoadListener (interface)                | control     |
+| ReportListener (interface)                  | control     |
 | **Common (common.entity)**                  |             |
 | UserRole                                    | enumeration |
 | EventType                                   | enumeration |
@@ -85,16 +93,17 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | UtilizationReportRow                        | entity      |
 | AuditLogEntry                               | entity      |
 | CostSummary                                 | entity      |
+| ReservationResult                           | entity      |
 | SettlementApproval                          | entity      |
 | **Server (server.boundary)**                |             |
 | ServerApp                                   | boundary    |
 | ServerMonitorScreen                         | boundary    |
 | MonthlyReportScheduler                      | boundary    |
-| SettlementService (abstract)                | boundary    |
 | MockSettlementAdapter                       | boundary    |
 | **Server (server.control)**                 |             |
 | AuthenticationController                    | control     |
 | EventManagementController                   | control     |
+| SettlementService (abstract)                | control     |
 | TaskManagementController                    | control     |
 | ResourceAllocationController                | control     |
 | AllocationStrategy (abstract)               | control     |
@@ -110,6 +119,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | ReportGenerator (abstract)                  | control     |
 | SLAReportGenerator                          | control     |
 | UtilizationReportGenerator                  | control     |
+| ServerMonitorListener (interface)           | control     |
 | **Server (server.dao)**                     |             |
 | DBConnector                                 | control     |
 | UserDAO                                     | control     |

@@ -5,6 +5,8 @@
 ' Course rules applied:
 '   - No "System" class.
 '   - Boundary talks only to Control (never to Entity or DAO).
+'   - Control never depends on Boundary: control packages define listener
+'     interfaces (Observer) that the screens implement (see package.puml).
 '   - The only arrow is generalization (<|--). Associations: --, o--, *--.
 '   - No trivial operations (empty constructors, getters, setters).
 '   - Concurrency: pessimistic locking (SELECT ... FOR UPDATE inside one
@@ -258,6 +260,13 @@ package "common.entity" {
     + calculateTotal() : double
   }
 
+  class ReservationResult <<entity>> {
+    - taskId : int
+    - success : boolean
+    - conflictingResourceId : int
+    - message : String
+  }
+
   class SettlementApproval <<entity>> {
     - approvalId : int
     - transactionToken : String
@@ -310,6 +319,7 @@ package "client.boundary" {
     + confirmCancellation(taskCount : int) : boolean
     + showOpenTasks(taskNames : List<String>) : void
     + showSettlementRejected(reason : String) : void
+    + showMissingEquipmentAlert(taskId : int) : void
   }
 
   class ResourceReservationScreen <<boundary>> {
@@ -324,7 +334,8 @@ package "client.boundary" {
   class ReplacementEquipmentScreen <<boundary>> {
     - replacementsTable : TableView
     + onSelectReplacementClicked() : void
-    + showMissingEquipmentAlert(taskId : int) : void
+    + showSuccess(message : String) : void
+    + showConflict(message : String) : void
   }
 
   class OpenEventScreen <<boundary>> {
@@ -416,7 +427,7 @@ package "client.control" {
   class TaskClientController <<control>> {
     + loadEventStatus(eventId : int) : void
     + reportTaskCompletion(taskId : int) : void
-    + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage) : void
+    + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage, prerequisiteIds : List<Integer>) : void
     + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
     + cancelTask(taskId : int, confirmed : boolean) : void
   }
@@ -456,6 +467,46 @@ package "client.control" {
     + requestReports(month : YearMonth) : void
     + viewReport(month : YearMonth, type : ReportType) : void
   }
+
+  interface LoginListener <<control>> {
+    + showLoginError(message : String) : void
+    + clearPassword() : void
+  }
+
+  interface EventStatusListener <<control>> {
+    + showEvent(eventId : int) : void
+    + refreshTask(taskId : int) : void
+    + highlightOverdueTasks() : void
+    + confirmCancellation(taskCount : int) : boolean
+    + showOpenTasks(taskNames : List<String>) : void
+    + showSettlementRejected(reason : String) : void
+    + showMissingEquipmentAlert(taskId : int) : void
+  }
+
+  interface ReservationListener <<control>> {
+    + showSuccess(message : String) : void
+    + showConflict(message : String) : void
+  }
+
+  interface TaskFormListener <<control>> {
+    + showPackageError(message : String) : void
+  }
+
+  interface TaskTreeListener <<control>> {
+    + showCycleError(taskNames : List<String>) : void
+  }
+
+  interface MyTaskListener <<control>> {
+    + showTaskDetails(taskId : int) : void
+  }
+
+  interface DataLoadListener <<control>> {
+    + showLoadSummary(users : int, crew : int, equipment : int) : void
+  }
+
+  interface ReportListener <<control>> {
+    + showError(message : String) : void
+  }
 }
 
 ' =====================================================================
@@ -480,13 +531,11 @@ package "server.boundary" {
     + scheduleNextRun() : void
   }
 
-  abstract class SettlementService <<boundary>> {
-    + {abstract} requestSettlement(eventId : int, summary : CostSummary) : SettlementApproval
-  }
-
   class MockSettlementAdapter <<boundary>> {
     - simulateRejection : boolean
-    + requestSettlement(eventId : int, summary : CostSummary) : SettlementApproval
+    - lastRejectionReason : String
+    + requestSettlement(eventId : int, totalCost : double) : String
+    + getRejectionReason() : String
   }
 }
 
@@ -507,12 +556,17 @@ package "server.control" {
     - handleSettlementRejection(eventId : int, reason : String) : void
   }
 
+  abstract class SettlementService <<control>> {
+    + {abstract} requestSettlement(eventId : int, totalCost : double) : String
+    + {abstract} getRejectionReason() : String
+  }
+
   class TaskManagementController <<control>> {
-    + createTask(eventId : int, name : String, durationMinutes : int, pkg : ResourcePackage) : Task
+    + createTask(eventId : int, name : String, durationMinutes : int, pkg : ResourcePackage, prerequisiteIds : List<Integer>) : Task
     + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : boolean
     - createsCycle(taskId : int, prerequisiteIds : List<Integer>) : boolean
-    + requestReservation(taskId : int, resourceIds : List<Integer>, dispatcher : User) : boolean
-    + requestAutoAllocation(taskId : int, criterion : String, dispatcher : User) : boolean
+    + requestReservation(taskId : int, resourceIds : List<Integer>, dispatcher : User) : ReservationResult
+    + requestAutoAllocation(taskId : int, criterion : String, dispatcher : User) : ReservationResult
     + completeTask(taskId : int, commanderId : int) : boolean
     + releaseTaskResources(taskId : int) : void
     + promoteDependentTasks(taskId : int) : void
@@ -522,8 +576,8 @@ package "server.control" {
 
   class ResourceAllocationController <<control>> {
     - {static} MAX_ALTERNATIVE_ATTEMPTS : int = 2
-    + reserveManually(taskId : int, resourceIds : List<Integer>) : boolean
-    + allocateAutomatically(taskId : int, strategy : AllocationStrategy) : boolean
+    + reserveManually(taskId : int, resourceIds : List<Integer>) : ReservationResult
+    + allocateAutomatically(taskId : int, strategy : AllocationStrategy) : ReservationResult
     - selectStrategy(criterion : String) : AllocationStrategy
     + retryWithAlternative(taskId : int, failedResourceId : int, attempt : int) : Resource
     + allocateReplacement(taskId : int, faultyId : int, replacementId : int) : boolean
@@ -550,7 +604,6 @@ package "server.control" {
   class NotificationController <<control>> {
     + broadcastTaskUpdate(task : Task) : void
     + broadcastResourceUpdate(resource : Resource) : void
-    + notifyConflict(taskId : int, message : String) : void
     + notifyReportFailure(month : YearMonth, reason : String) : void
   }
 
@@ -597,6 +650,11 @@ package "server.control" {
 
   class UtilizationReportGenerator <<control>> {
     + generate(month : YearMonth) : Report
+  }
+
+  interface ServerMonitorListener <<control>> {
+    + updateClientStatus(host : String, ip : String, status : String) : void
+    + appendLog(entry : String) : void
   }
 }
 
@@ -659,7 +717,7 @@ package "server.dao" {
 ' Relationships - entities
 ' =====================================================================
 Event "1" *-- "0..*" Task : contains
-Task "0..*" -- "0..*" Task : depends on
+Task "prerequisites 0..*" -- "dependents 0..*" Task : depends on
 Task "1" *-- "1" ResourcePackage : requires
 ResourcePackage "1" *-- "0..*" ResourceReservation : holds
 ResourceReservation "0..*" -- "1" Resource : reserves
@@ -707,16 +765,42 @@ EventHistoryScreen "1" -- "1" EventHistoryClientController : uses
 ReportsScreen "1" -- "1" ReportClientController : uses
 
 ' =====================================================================
+' Relationships - Observer: screens implement control-side listeners
+' (control -> boundary only through these interfaces)
+' =====================================================================
+LoginListener <|-- LoginScreen
+EventStatusListener <|-- EventStatusScreen
+ReservationListener <|-- ResourceReservationScreen
+ReservationListener <|-- ReplacementEquipmentScreen
+TaskFormListener <|-- CreateTaskScreen
+TaskTreeListener <|-- TaskTreeScreen
+MyTaskListener <|-- MyTaskScreen
+DataLoadListener <|-- DataLoadScreen
+ReportListener <|-- ReportsScreen
+ServerMonitorListener <|-- ServerMonitorScreen
+
+LoginClientController "1" -- "0..1" LoginListener : notifies
+TaskClientController "1" -- "0..*" EventStatusListener : notifies
+EventClientController "1" -- "0..*" EventStatusListener : notifies
+ReservationClientController "1" -- "0..*" ReservationListener : notifies
+TaskClientController "1" -- "0..1" TaskFormListener : notifies
+TaskClientController "1" -- "0..1" TaskTreeListener : notifies
+FieldClientController "1" -- "0..1" MyTaskListener : notifies
+DataLoadClientController "1" -- "0..1" DataLoadListener : notifies
+ReportClientController "1" -- "0..1" ReportListener : notifies
+AuditLogController "1" -- "0..1" ServerMonitorListener : notifies
+
+' =====================================================================
 ' Relationships - server boundary <-> server control
 ' =====================================================================
 MonthlyReportScheduler "1" -- "1" ReportController : triggers
-EventManagementController "1" -- "1" SettlementService : settles via
 SettlementService <|-- MockSettlementAdapter
 
 ' =====================================================================
 ' Relationships - server control <-> server control
 ' =====================================================================
 ResourceAllocationController "1" -- "1" AllocationStrategy : selects with
+EventManagementController "1" -- "1" SettlementService : settles via
 AllocationStrategy <|-- ProximityAllocationStrategy
 ResourceAllocationController "1" -- "1" NotificationController : notifies
 TaskManagementController "1" -- "1" ResourceAllocationController : delegates reservation to
@@ -758,6 +842,7 @@ AuditLogController "1" -- "1" AuditLogDAO : persists
 ReportController "1" -- "1" ReportDAO : stores
 SLAReportGenerator "1" -- "1" EventDAO : reads
 UtilizationReportGenerator "1" -- "1" ResourceDAO : reads
+ProximityAllocationStrategy "1" -- "1" ResourceDAO : queries candidates
 
 ' =====================================================================
 ' Relationships - server control <-> entity
@@ -769,6 +854,7 @@ EventManagementController "1" -- "0..*" SettlementApproval : stores
 TaskManagementController "1" -- "0..*" Task : manages
 ResourceAllocationController "1" -- "0..*" ResourcePackage : reserves
 ResourceAllocationController "1" -- "0..*" Resource : allocates
+ResourceAllocationController "1" -- "0..*" ReservationResult : returns
 ResourcePoolController "1" -- "0..*" Resource : updates
 CostCalculationController "1" -- "0..*" CostSummary : produces
 AuditLogController "1" -- "0..*" AuditLogEntry : creates
@@ -812,11 +898,26 @@ ReportDAO "0..*" -- "1" DBConnector : connects via
 '   Covers equipment and crew (selectEquipment / selectCrew).
 ' [SettlementService]
 '   Design Pattern: Adapter
-'   Target: SettlementService
-'   Adapter: MockSettlementAdapter (stub)
+'   Target: SettlementService (server.control)
+'   Adapter: MockSettlementAdapter (server.boundary, stub)
+'   The target lives in server.control so the controller depends
+'   only on control; the boundary adapter implements it
+'   (boundary -> control dependency, no cycle). The signature uses
+'   only primitives (token / rejection reason), so the boundary
+'   never touches entity classes; EventManagementController builds
+'   the SettlementApproval.
 '   Serves project story, implementation note 4:
 '   simulate the National Clearing & Settlement System,
 '   including a rejected payment.
+' [Listeners]
+'   Design Pattern: Observer
+'   Subjects: client controllers, AuditLogController
+'   Observers: the screens, through the *Listener interfaces
+'   defined in client.control / server.control.
+'   Serves REQ-17 (live push to status screens) and keeps the
+'   layering of package.puml acyclic (no control -> boundary).
+'   A reservation conflict is answered only to the requesting
+'   client (ReservationResult); broadcast happens only on success.
 ' [Report]
 '   Extensibility: abstract Report + abstract ReportGenerator.
 '   A new report = one Report subclass + one ReportGenerator
