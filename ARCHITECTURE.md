@@ -4,12 +4,13 @@
 
 **Group:** G11
 
-| Member        | Role               | Area of Responsibility      |
-|---------------|--------------------|-----------------------------|
-| Dima Chybisov | Scrum master       | Backend, Server, Git        |
-| Itay Rosen    | QA, Database       | MySQL and DAO               |
-| Jacob Fumm    | Frontend developer | JavaFX screens, Submissions |
-| Tomer Pine    | Team Lead          | OCSF                        |
+| Member        | Role                        | Area of Responsibility             |
+|---------------|-----------------------------|------------------------------------|
+| Dima Chybisov | Scrum master                | Backend, Server, Git               |
+| Itay Rosen    | QA                          | Tests, acceptance tests, PR review |
+| Jacob Fumm    | Frontend developer          | JavaFX screens, Submissions        |
+| Or Atias      | Database, Backend developer | MySQL and DAO, server logic        |
+| Tomer Pine    | Team Lead                   | OCSF                               |
 
 ## 2. ECB Architecture
 
