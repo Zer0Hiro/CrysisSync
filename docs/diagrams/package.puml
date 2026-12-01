@@ -2,7 +2,6 @@
 title CrisisSync - Package Diagram
 
 skinparam packageStyle folder
-left to right direction
 
 ' ===== Application packages =====
 package client {
@@ -14,6 +13,14 @@ package client {
 
 package common {
   package entity as common.entity {
+    package user as common.entity.user {
+    }
+    package event as common.entity.event {
+    }
+    package resource as common.entity.resource {
+    }
+    package report as common.entity.report {
+    }
   }
   package protocol as common.protocol {
   }
@@ -23,6 +30,16 @@ package server {
   package boundary as server.boundary {
   }
   package control as server.control {
+    package admin as server.control.admin {
+    }
+    package event as server.control.event {
+    }
+    package resource as server.control.resource {
+    }
+    package report as server.control.report {
+    }
+    package support as server.control.support {
+    }
   }
   package dao as server.dao {
   }
@@ -44,7 +61,25 @@ client.control ..> common.protocol : <<access>>
 client.control ..> common.entity : <<access>>
 common.protocol ..> common.entity : <<import>>
 
-server.boundary ..> server.control : <<import>>
+' ----- Inside common.entity -----
+common.entity.user ..> common.entity.event : <<import>>
+common.entity.user ..> common.entity.resource : <<import>>
+common.entity.event ..> common.entity.resource : <<import>>
+
+server.boundary ..> server.control.report : <<import>>
+server.boundary ..> server.control.event : <<import>>
+server.boundary ..> server.control.support : <<import>>
+
+' ----- Inside server.control -----
+server.control.event ..> server.control.resource : <<access>>
+server.control.event ..> server.control.admin : <<access>>
+server.control.event ..> server.control.support : <<access>>
+server.control.resource ..> server.control.support : <<access>>
+server.control.report ..> server.control.admin : <<access>>
+server.control.report ..> server.control.support : <<access>>
+server.control.admin ..> server.control.support : <<access>>
+
+' ----- server.control as a whole (applies to every subpackage) -----
 server.control ..> server.dao : <<access>>
 server.control ..> common.protocol : <<access>>
 server.control ..> common.entity : <<access>>
@@ -57,13 +92,14 @@ client.control ..> ocsf : <<access>>
 server.control ..> ocsf : <<access>>
 server.dao ..> jdbc : <<access>>
 
-note as ObserverNote
-  Live updates (control -> boundary) use the
-  Observer pattern: control packages define
-  listener interfaces that the boundary screens
-  implement, so no control -> boundary dependency
-  exists and the layering stays acyclic.
+note as N1
+  Observer: screens implement
+  ClientListener (no control -> boundary)
 end note
-ObserverNote .. client.control
-ObserverNote .. server.control
+N1 .. client.control
+note as N2
+  Observer: ServerMonitorScreen implements
+  ServerMonitorListener (no control -> boundary)
+end note
+N2 .. server.control.support
 @enduml
