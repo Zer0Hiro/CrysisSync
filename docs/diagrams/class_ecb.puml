@@ -14,6 +14,9 @@
 '   - Boundary classes show only their operations (no JavaFX widget fields).
 '   - Concurrency: pessimistic locking (SELECT ... FOR UPDATE inside one
 '     JDBC transaction in ResourceDAO), so no version fields or parameters.
+'   - Packages follow package.puml: common.entity and server.control are
+'     split into sub-packages (user/event/resource/report and
+'     admin/event/resource/report/support).
 '   - DAO classes are <<control>>. They are linked to the controllers that
 '     use them and to DBConnector; the entities they map appear in their
 '     method signatures.
@@ -36,203 +39,215 @@ skinparam class {
 title CrisisSync - ECB Class Diagram (without OCSF)
 
 ' =====================================================================
-' common.entity - enumerations
+' common.entity - entities and enumerations (sub-packages as in package.puml)
 ' =====================================================================
 package "common.entity" {
 
-  enum UserRole {
-    SYSTEM_ADMINISTRATOR
-    LOGISTICS_OFFICER
-    DISPATCHER
-    FIELD_COMMANDER
-    FIELD_CREW_MEMBER
+  package "user" as common.entity.user {
+
+    enum UserRole {
+      SYSTEM_ADMINISTRATOR
+      LOGISTICS_OFFICER
+      DISPATCHER
+      FIELD_COMMANDER
+      FIELD_CREW_MEMBER
+    }
+
+    class User <<entity>> {
+      - userId : int
+      - username : String
+      - passwordHash : String
+      - fullName : String
+      - role : UserRole
+      - active : boolean
+      + hasRole(role : UserRole) : boolean
+    }
+
+    class AuditLogEntry <<entity>> {
+      - entryId : int
+      - timestamp : LocalDateTime
+      - action : String
+      - details : String
+    }
+
   }
 
-  enum EventType {
-    BUILDING_COLLAPSE
-    FIRE
-    ROAD_ACCIDENT
-    HAZMAT_LEAK
-    NATURAL_DISASTER
+  package "event" as common.entity.event {
+
+    enum EventType {
+      BUILDING_COLLAPSE
+      FIRE
+      ROAD_ACCIDENT
+      HAZMAT_LEAK
+      NATURAL_DISASTER
+    }
+
+    enum EventStatus {
+      OPEN
+      CLOSED
+      CANCELLED
+    }
+
+    enum TaskState {
+      BLOCKED
+      READY
+      ACTIVE
+      COMPLETED
+      CANCELLED
+    }
+
+    class Event <<entity>> {
+      - eventId : int
+      - name : String
+      - type : EventType
+      - location : String
+      - latitude : double
+      - longitude : double
+      - openedAt : LocalDateTime
+      - closedAt : LocalDateTime
+      - cancelledAt : LocalDateTime
+      - status : EventStatus
+      - costBreakdown : Map<String, Double>
+      - totalCost : double
+      - settlementToken : String
+      - settledAt : LocalDateTime
+      + isOpen() : boolean
+      + allTasksFinal() : boolean
+      + countCompletedTasks() : int
+      + computeLastTaskClosure() : LocalDateTime
+      + recordSettlement(token : String, breakdown : Map<String, Double>) : void
+    }
+
+    class Task <<entity>> {
+      - taskId : int
+      - name : String
+      - estimatedDurationMinutes : int
+      - state : TaskState
+      - activatedAt : LocalDateTime
+      - closedAt : LocalDateTime
+      - consumablesCost : double
+      - missingEquipment : boolean
+      + arePrerequisitesCompleted() : boolean
+      + activate() : void
+      + complete() : void
+      + cancel() : void
+      + isFinal() : boolean
+      + isOverdue() : boolean
+    }
+
   }
 
-  enum EventStatus {
-    OPEN
-    CLOSED
-    CANCELLED
+  package "resource" as common.entity.resource {
+
+    enum ResourceStatus {
+      AVAILABLE
+      RESERVED
+      UNAVAILABLE
+      OUT_OF_SERVICE
+    }
+
+    enum EquipmentType {
+      AMBULANCE
+      FIRE_TRUCK
+      BULLDOZER
+      DECONTAMINATION_TENT
+      GENERATOR
+    }
+
+    enum CrewRole {
+      PARAMEDIC
+      HEAVY_EQUIPMENT_OPERATOR
+      FIREFIGHTER
+      HAZMAT_SPECIALIST
+      RESCUER
+      FIELD_COMMANDER
+    }
+
+    enum UnavailabilityReason {
+      VACATION
+      SICKNESS
+    }
+
+    class ResourcePackage <<entity>> {
+      - packageId : int
+      - requiredEquipment : Map<EquipmentType, Integer>
+      - requiredCrew : Map<CrewRole, Integer>
+      + findFieldCommander() : CrewMember
+      + hasExactlyOneCommander() : boolean
+      + isFullyReserved() : boolean
+    }
+
+    class ResourceReservation <<entity>> {
+      - reservationId : int
+      - reservedAt : LocalDateTime
+      - releasedAt : LocalDateTime
+      + isActive() : boolean
+      + computeReservedMinutes(month : YearMonth) : long
+    }
+
+    abstract class Resource <<entity>> {
+      - resourceId : int
+      - status : ResourceStatus
+      + isAvailable() : boolean
+      + reserve() : void
+      + release() : void
+    }
+
+    class Equipment <<entity>> {
+      - type : EquipmentType
+      - engineHours : int
+      - lastStatusUpdate : LocalDateTime
+      + markOutOfService() : void
+      + reportMalfunction(description : String) : void
+      + transferTo(station : Station) : void
+    }
+
+    class CrewMember <<entity>> {
+      - fullName : String
+      - role : CrewRole
+      - unavailabilityReason : UnavailabilityReason
+      - unavailableFrom : LocalDate
+      - unavailableUntil : LocalDate
+      - shiftStartedAt : LocalDateTime
+      + isFieldCommander() : boolean
+      + markUnavailable(reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
+      + startShift(ready : boolean) : void
+    }
+
+    class Station <<entity>> {
+      - stationId : int
+      - name : String
+      - latitude : double
+      - longitude : double
+      + distanceTo(latitude : double, longitude : double) : double
+    }
+
+    class ReservationResult <<entity>> {
+      - taskId : int
+      - success : boolean
+      - conflictingResourceId : int
+      - message : String
+    }
+
   }
 
-  enum TaskState {
-    BLOCKED
-    READY
-    ACTIVE
-    COMPLETED
-    CANCELLED
-  }
+  package "report" as common.entity.report {
 
-  enum ResourceStatus {
-    AVAILABLE
-    RESERVED
-    UNAVAILABLE
-    OUT_OF_SERVICE
-  }
+    enum ReportType {
+      SLA_COMPLIANCE
+      RESOURCE_UTILIZATION
+    }
 
-  enum EquipmentType {
-    AMBULANCE
-    FIRE_TRUCK
-    BULLDOZER
-    DECONTAMINATION_TENT
-    GENERATOR
-  }
+    class Report <<entity>> {
+      - reportId : int
+      - type : ReportType
+      - reportMonth : YearMonth
+      - generatedAt : LocalDateTime
+      - onDemand : boolean
+      - rows : Map<String, Double>
+      + addRow(label : String, value : double) : void
+    }
 
-  enum CrewRole {
-    PARAMEDIC
-    HEAVY_EQUIPMENT_OPERATOR
-    FIREFIGHTER
-    HAZMAT_SPECIALIST
-    RESCUER
-    FIELD_COMMANDER
-  }
-
-  enum UnavailabilityReason {
-    VACATION
-    SICKNESS
-  }
-
-  enum ReportType {
-    SLA_COMPLIANCE
-    RESOURCE_UTILIZATION
-  }
-
-' =====================================================================
-' common.entity - entities
-' =====================================================================
-
-  class User <<entity>> {
-    - userId : int
-    - username : String
-    - passwordHash : String
-    - fullName : String
-    - role : UserRole
-    - active : boolean
-    + hasRole(role : UserRole) : boolean
-  }
-
-  class Event <<entity>> {
-    - eventId : int
-    - name : String
-    - type : EventType
-    - location : String
-    - latitude : double
-    - longitude : double
-    - openedAt : LocalDateTime
-    - closedAt : LocalDateTime
-    - cancelledAt : LocalDateTime
-    - status : EventStatus
-    - costBreakdown : Map<String, Double>
-    - totalCost : double
-    - settlementToken : String
-    - settledAt : LocalDateTime
-    + isOpen() : boolean
-    + allTasksFinal() : boolean
-    + countCompletedTasks() : int
-    + computeLastTaskClosure() : LocalDateTime
-    + recordSettlement(token : String, breakdown : Map<String, Double>) : void
-  }
-
-  class Task <<entity>> {
-    - taskId : int
-    - name : String
-    - estimatedDurationMinutes : int
-    - state : TaskState
-    - activatedAt : LocalDateTime
-    - closedAt : LocalDateTime
-    - consumablesCost : double
-    - missingEquipment : boolean
-    + arePrerequisitesCompleted() : boolean
-    + activate() : void
-    + complete() : void
-    + cancel() : void
-    + isFinal() : boolean
-    + isOverdue() : boolean
-  }
-
-  class ResourcePackage <<entity>> {
-    - packageId : int
-    - requiredEquipment : Map<EquipmentType, Integer>
-    - requiredCrew : Map<CrewRole, Integer>
-    + findFieldCommander() : CrewMember
-    + hasExactlyOneCommander() : boolean
-    + isFullyReserved() : boolean
-  }
-
-  class ResourceReservation <<entity>> {
-    - reservationId : int
-    - reservedAt : LocalDateTime
-    - releasedAt : LocalDateTime
-    + isActive() : boolean
-    + computeReservedMinutes(month : YearMonth) : long
-  }
-
-  abstract class Resource <<entity>> {
-    - resourceId : int
-    - status : ResourceStatus
-    + isAvailable() : boolean
-    + reserve() : void
-    + release() : void
-  }
-
-  class Equipment <<entity>> {
-    - type : EquipmentType
-    - engineHours : int
-    - lastStatusUpdate : LocalDateTime
-    + markOutOfService() : void
-    + reportMalfunction(description : String) : void
-    + transferTo(station : Station) : void
-  }
-
-  class CrewMember <<entity>> {
-    - fullName : String
-    - role : CrewRole
-    - unavailabilityReason : UnavailabilityReason
-    - unavailableFrom : LocalDate
-    - unavailableUntil : LocalDate
-    - shiftStartedAt : LocalDateTime
-    + isFieldCommander() : boolean
-    + markUnavailable(reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
-    + startShift(ready : boolean) : void
-  }
-
-  class Station <<entity>> {
-    - stationId : int
-    - name : String
-    - latitude : double
-    - longitude : double
-    + distanceTo(latitude : double, longitude : double) : double
-  }
-
-  class Report <<entity>> {
-    - reportId : int
-    - type : ReportType
-    - reportMonth : YearMonth
-    - generatedAt : LocalDateTime
-    - onDemand : boolean
-    - rows : Map<String, Double>
-    + addRow(label : String, value : double) : void
-  }
-
-  class AuditLogEntry <<entity>> {
-    - entryId : int
-    - timestamp : LocalDateTime
-    - action : String
-    - details : String
-  }
-
-  class ReservationResult <<entity>> {
-    - taskId : int
-    - success : boolean
-    - conflictingResourceId : int
-    - message : String
   }
 }
 
@@ -252,7 +267,6 @@ package "client.boundary" {
     + refreshTask(taskId : int) : void
     + highlightOverdueTasks() : void
     + onReserveClicked() : void
-    + onReportCompletionClicked() : void
     + onCancelTaskClicked() : void
     + onCancelEventClicked() : void
     + onCloseEventClicked() : void
@@ -282,6 +296,7 @@ package "client.boundary" {
     + showTaskDetails(taskId : int) : void
     + onReportMalfunctionClicked() : void
     + onStartShiftClicked() : void
+    + onReportCompletionClicked() : void
   }
 
   class ResourcePoolScreen <<boundary>> {
@@ -324,7 +339,6 @@ package "client.control" {
     + cancelEvent(eventId : int) : void
     + closeEvent(eventId : int) : void
     + loadEventStatus(eventId : int) : void
-    + reportTaskCompletion(taskId : int) : void
     + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage, prerequisiteIds : List<Integer>) : void
     + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
     + cancelTask(taskId : int, confirmed : boolean) : void
@@ -340,6 +354,7 @@ package "client.control" {
     + loadMyTask() : void
     + reportMalfunction(equipmentId : int, description : String) : void
     + reportShiftStart(ready : boolean) : void
+    + reportTaskCompletion(taskId : int) : void
   }
 
   class ResourcePoolClientController <<control>> {
@@ -375,6 +390,7 @@ package "server.boundary" {
     - nextRunTime : LocalDateTime
     + onMonthEnded() : void
     + scheduleNextRun() : void
+    + onRetryTimer() : void
   }
 
   class MockSettlementAdapter <<boundary>> {
@@ -384,111 +400,131 @@ package "server.boundary" {
 }
 
 ' =====================================================================
-' server.control - business logic
+' server.control - business logic (sub-packages as in package.puml)
 ' =====================================================================
 package "server.control" {
 
-  interface ServerMonitorListener <<control>> {
-    + updateClientStatus(host : String, ip : String, status : String) : void
-    + appendLog(entry : String) : void
+  package "admin" as server.control.admin {
+
+    class AuthenticationController <<control>> {
+      + authenticate(username : String, password : String) : User
+      + isAuthorized(user : User, role : UserRole) : boolean
+    }
+
+    class AdminController <<control>> {
+      + saveUser(username : String, fullName : String, role : UserRole) : User
+      + deactivateUser(userId : int) : boolean
+      + loadInitialData(filePath : String) : int
+      - validateRecords(filePath : String) : boolean
+      + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
+      + loadTimeline(eventId : int) : List<AuditLogEntry>
+    }
+
   }
 
-  class AuthenticationController <<control>> {
-    + authenticate(username : String, password : String) : User
-    + isAuthorized(user : User, role : UserRole) : boolean
+  package "event" as server.control.event {
+
+    class EventManagementController <<control>> {
+      + openEvent(name : String, type : EventType, location : String, openedBy : User) : Event
+      + cancelEvent(eventId : int) : boolean
+      + closeEvent(eventId : int) : boolean
+      - calculateOperatingCosts(eventId : int) : Map<String, Double>
+      - handleSettlementRejection(eventId : int, reason : String) : void
+    }
+
+    class TaskManagementController <<control>> {
+      + createTask(eventId : int, name : String, durationMinutes : int, pkg : ResourcePackage, prerequisiteIds : List<Integer>) : Task
+      + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : boolean
+      - createsCycle(taskId : int, prerequisiteIds : List<Integer>) : boolean
+      + requestReservation(taskId : int, resourceIds : List<Integer>, dispatcher : User) : ReservationResult
+      + requestAutoAllocation(taskId : int, criterion : String, dispatcher : User) : ReservationResult
+      + completeTask(taskId : int, commander : User) : boolean
+      + promoteDependentTasks(taskId : int) : void
+      + cancelTask(taskId : int) : boolean
+      + findNonFinalDependents(taskId : int) : List<Task>
+    }
+
+    abstract class SettlementService <<control>> {
+      + {abstract} requestSettlement(eventId : int, totalCost : double) : String
+    }
+
   }
 
-  class EventManagementController <<control>> {
-    + openEvent(name : String, type : EventType, location : String, openedBy : User) : Event
-    + cancelEvent(eventId : int) : void
-    + closeEvent(eventId : int) : boolean
-    - calculateOperatingCosts(eventId : int) : Map<String, Double>
-    - handleSettlementRejection(eventId : int, reason : String) : void
+  package "resource" as server.control.resource {
+
+    class ResourceAllocationController <<control>> {
+      - {static} MAX_ALTERNATIVE_ATTEMPTS : int = 2
+      + reserveManually(taskId : int, resourceIds : List<Integer>) : ReservationResult
+      + allocateAutomatically(taskId : int, strategy : AllocationStrategy) : ReservationResult
+      - selectStrategy(criterion : String) : AllocationStrategy
+      + retryWithAlternative(taskId : int, failedResourceId : int, attempt : int) : Resource
+      + allocateReplacement(taskId : int, faultyId : int, replacementId : int) : boolean
+      + releaseResources(taskId : int) : void
+    }
+
+    abstract class AllocationStrategy <<control>> {
+      + {abstract} selectEquipment(type : EquipmentType, event : Event, excludedIds : List<Integer>) : Equipment
+      + {abstract} selectCrew(role : CrewRole, event : Event, excludedIds : List<Integer>) : CrewMember
+    }
+
+    class ProximityAllocationStrategy <<control>> {
+      + selectEquipment(type : EquipmentType, event : Event, excludedIds : List<Integer>) : Equipment
+      + selectCrew(role : CrewRole, event : Event, excludedIds : List<Integer>) : CrewMember
+    }
+
+    class ResourcePoolController <<control>> {
+      + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : boolean
+      + transferEquipment(equipmentId : int, stationId : int) : boolean
+      + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : boolean
+      + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean
+      + recordShiftStart(crewId : int, ready : boolean) : boolean
+    }
+
   }
 
-  abstract class SettlementService <<control>> {
-    + {abstract} requestSettlement(eventId : int, totalCost : double) : String
+  package "report" as server.control.report {
+
+    class ReportController <<control>> {
+      + generateMonthlyReports(month : YearMonth) : void
+      + generateOnDemand(month : YearMonth, requester : User) : List<Report>
+      - isCompletedMonth(month : YearMonth) : boolean
+      + viewReport(month : YearMonth, type : ReportType, requester : User) : Report
+      + retryMissingReports() : void
+    }
+
+    abstract class ReportGenerator <<control>> {
+      + {abstract} generate(month : YearMonth) : Report
+    }
+
+    class SLAReportGenerator <<control>> {
+      + generate(month : YearMonth) : Report
+      - selectEventsClosedIn(month : YearMonth) : List<Event>
+      - computeAverageByType(events : List<Event>) : Map<EventType, Double>
+    }
+
+    class UtilizationReportGenerator <<control>> {
+      + generate(month : YearMonth) : Report
+    }
+
   }
 
-  class TaskManagementController <<control>> {
-    + createTask(eventId : int, name : String, durationMinutes : int, pkg : ResourcePackage, prerequisiteIds : List<Integer>) : Task
-    + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : boolean
-    - createsCycle(taskId : int, prerequisiteIds : List<Integer>) : boolean
-    + requestReservation(taskId : int, resourceIds : List<Integer>, dispatcher : User) : ReservationResult
-    + requestAutoAllocation(taskId : int, criterion : String, dispatcher : User) : ReservationResult
-    + completeTask(taskId : int, commanderId : int) : boolean
-    + releaseTaskResources(taskId : int) : void
-    + promoteDependentTasks(taskId : int) : void
-    + cancelTask(taskId : int) : void
-    + findNonFinalDependents(taskId : int) : List<Task>
-  }
+  package "support" as server.control.support {
 
-  class ResourceAllocationController <<control>> {
-    - {static} MAX_ALTERNATIVE_ATTEMPTS : int = 2
-    + reserveManually(taskId : int, resourceIds : List<Integer>) : ReservationResult
-    + allocateAutomatically(taskId : int, strategy : AllocationStrategy) : ReservationResult
-    - selectStrategy(criterion : String) : AllocationStrategy
-    + retryWithAlternative(taskId : int, failedResourceId : int, attempt : int) : Resource
-    + allocateReplacement(taskId : int, faultyId : int, replacementId : int) : boolean
-  }
+    class NotificationController <<control>> {
+      + broadcastTaskUpdate(task : Task) : void
+      + broadcastResourceUpdate(resource : Resource) : void
+      + notifyReportFailure(month : YearMonth, reason : String) : void
+    }
 
-  abstract class AllocationStrategy <<control>> {
-    + {abstract} selectEquipment(type : EquipmentType, event : Event, excludedIds : List<Integer>) : Equipment
-    + {abstract} selectCrew(role : CrewRole, event : Event, excludedIds : List<Integer>) : CrewMember
-  }
+    class AuditLogController <<control>> {
+      + record(user : User, eventId : int, action : String, details : String) : void
+    }
 
-  class ProximityAllocationStrategy <<control>> {
-    + selectEquipment(type : EquipmentType, event : Event, excludedIds : List<Integer>) : Equipment
-    + selectCrew(role : CrewRole, event : Event, excludedIds : List<Integer>) : CrewMember
-  }
+    interface ServerMonitorListener <<control>> {
+      + updateClientStatus(host : String, ip : String, status : String) : void
+      + appendLog(entry : String) : void
+    }
 
-  class ResourcePoolController <<control>> {
-    + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : void
-    + transferEquipment(equipmentId : int, stationId : int) : void
-    + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
-    + reportMalfunction(equipmentId : int, description : String, reporter : User) : void
-    + recordShiftStart(crewId : int, ready : boolean) : void
-  }
-
-  class NotificationController <<control>> {
-    + broadcastTaskUpdate(task : Task) : void
-    + broadcastResourceUpdate(resource : Resource) : void
-    + notifyReportFailure(month : YearMonth, reason : String) : void
-  }
-
-  class AuditLogController <<control>> {
-    + record(user : User, eventId : int, action : String, details : String) : void
-  }
-
-  class AdminController <<control>> {
-    + saveUser(username : String, fullName : String, role : UserRole) : User
-    + deactivateUser(userId : int) : void
-    + loadInitialData(filePath : String) : int
-    - validateRecords(filePath : String) : boolean
-    + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
-    + loadTimeline(eventId : int) : List<AuditLogEntry>
-  }
-
-  class ReportController <<control>> {
-    + generateMonthlyReports(month : YearMonth) : void
-    + generateOnDemand(month : YearMonth, requester : User) : List<Report>
-    - isCompletedMonth(month : YearMonth) : boolean
-    + viewReport(month : YearMonth, type : ReportType, requester : User) : Report
-    + retryMissingReports() : void
-  }
-
-  abstract class ReportGenerator <<control>> {
-    + {abstract} generate(month : YearMonth) : Report
-  }
-
-  class SLAReportGenerator <<control>> {
-    + generate(month : YearMonth) : Report
-    - selectEventsClosedIn(month : YearMonth) : List<Event>
-    - computeAverageByType(events : List<Event>) : Map<EventType, Double>
-  }
-
-  class UtilizationReportGenerator <<control>> {
-    + generate(month : YearMonth) : Report
   }
 }
 
@@ -607,7 +643,7 @@ ResourceAllocationController "1" -- "1" AllocationStrategy : selects with
 AllocationStrategy <|-- ProximityAllocationStrategy
 EventManagementController "1" -- "1" SettlementService : settles via
 ResourceAllocationController "1" -- "1" NotificationController : notifies
-TaskManagementController "1" -- "1" ResourceAllocationController : delegates reservation to
+TaskManagementController "1" -- "1" ResourceAllocationController : delegates resource handling to
 TaskManagementController "1" -- "1" NotificationController : notifies
 EventManagementController "1" -- "1" TaskManagementController : cancels tasks via
 EventManagementController "1" -- "1" NotificationController : notifies
@@ -620,6 +656,7 @@ AdminController "1" -- "1" AuditLogController : records
 TaskManagementController "1" -- "1" AuthenticationController : authorizes with
 ReportController "1" -- "1" AuthenticationController : authorizes with
 ReportController "1" -- "1" NotificationController : alerts via
+ReportController "1" -- "1" AuditLogController : records
 ReportController "1" -- "1..*" ReportGenerator : produces with
 ReportGenerator <|-- SLAReportGenerator
 ReportGenerator <|-- UtilizationReportGenerator
@@ -629,10 +666,8 @@ ReportGenerator <|-- UtilizationReportGenerator
 ' =====================================================================
 AuthenticationController "1" -- "1" UserDAO : reads
 ResourceAllocationController "1" -- "1" ResourceDAO : locks and updates
-ResourceAllocationController "1" -- "1" EventDAO : updates task state
 ProximityAllocationStrategy "1" -- "1" ResourceDAO : queries candidates
 TaskManagementController "1" -- "1" EventDAO : persists tasks
-TaskManagementController "1" -- "1" ResourceDAO : releases
 EventManagementController "1" -- "1" EventDAO : persists
 EventManagementController "1" -- "1" ResourceDAO : reads usage
 ResourcePoolController "1" -- "1" ResourceDAO : updates
@@ -698,10 +733,14 @@ ReportGenerator "1" -- "0..*" Report : produces
 '   A reservation conflict is answered only to the requesting
 '   client (ReservationResult); broadcast happens only on success.
 ' [ReportGenerator]
-'   Extensibility: one Report entity (type + rows) and an abstract
-'   ReportGenerator. A new report = one ReportGenerator subclass and
-'   one ReportType value. Serves the project story: adding a new
-'   report must require minimal development.
+'   Design Pattern: Strategy
+'   Context: ReportController
+'   Strategy: ReportGenerator (abstract)
+'   Concrete: SLAReportGenerator, UtilizationReportGenerator
+'   ReportController stays report-agnostic: a new report type =
+'   one ReportGenerator subclass + one ReportType value.
+'   Serves the project story: adding a new report must require
+'   minimal development.
 ' [Entry points]
 '   ClientApp / ServerApp (JavaFX Application) only load the first
 '   screen (LoginScreen / ServerMonitorScreen); they hold no logic
