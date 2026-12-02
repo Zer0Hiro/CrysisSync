@@ -1,8 +1,7 @@
 @startuml
 ' =====================================================================
 ' CrisisSync - ECB Class Diagram (Assignment 2, Part A, section 2)
-' Draft 2 - reduced layout, without OCSF infrastructure classes
-' (pending clarification).
+' Draft 3 - reduced layout with the OCSF network layer.
 ' Course rules applied:
 '   - No "System" class.
 '   - Boundary talks only to Control (never to Entity or DAO).
@@ -20,6 +19,9 @@
 '   - DAO classes are <<control>>. They are linked to the controllers that
 '     use them and to DBConnector; the entities they map appear in their
 '     method signatures.
+'   - OCSF library classes (package ocsf) have no ECB stereotype and are
+'     grey. CrisisSyncClient / CrisisSyncServer extend them (<<control>>).
+'     Client and server exchange only Message objects (common.protocol).
 ' =====================================================================
 
 set separator none
@@ -36,7 +38,7 @@ skinparam class {
   BorderColor<<entity>> #3F8F5A
 }
 
-title CrisisSync - ECB Class Diagram (without OCSF)
+title CrisisSync - ECB Class Diagram
 
 ' =====================================================================
 ' common.entity - entities and enumerations (sub-packages as in package.puml)
@@ -252,6 +254,85 @@ package "common.entity" {
 }
 
 ' =====================================================================
+' ocsf - OCSF library (external, not our code; key operations only)
+' =====================================================================
+package "ocsf" {
+
+  abstract class AbstractServer #EEEEEE {
+    + listen() : void
+    + stopListening() : void
+    + close() : void
+    + sendToAllClients(msg : Object) : void
+    # {abstract} handleMessageFromClient(msg : Object, client : ConnectionToClient) : void
+    # clientConnected(client : ConnectionToClient) : void
+    # clientDisconnected(client : ConnectionToClient) : void
+    # serverStarted() : void
+    # serverStopped() : void
+  }
+
+  class ConnectionToClient #EEEEEE {
+    + sendToClient(msg : Object) : void
+    + close() : void
+    + setInfo(infoType : String, info : Object) : void
+    + getInfo(infoType : String) : Object
+  }
+
+  abstract class AbstractClient #EEEEEE {
+    + openConnection() : void
+    + sendToServer(msg : Object) : void
+    + closeConnection() : void
+    + isConnected() : boolean
+    # {abstract} handleMessageFromServer(msg : Object) : void
+    # connectionClosed() : void
+    # connectionException(exception : Exception) : void
+  }
+}
+
+' =====================================================================
+' common.protocol - what travels over the OCSF connection
+' =====================================================================
+package "common.protocol" {
+
+  enum MessageType {
+    LOGIN
+    OPEN_EVENT
+    CANCEL_EVENT
+    CLOSE_EVENT
+    LOAD_EVENT_STATUS
+    CREATE_TASK
+    UPDATE_PREREQUISITES
+    CANCEL_TASK
+    MANUAL_RESERVATION
+    AUTO_ALLOCATION
+    REQUEST_REPLACEMENT
+    LOAD_MY_TASK
+    REPORT_MALFUNCTION
+    REPORT_SHIFT_START
+    REPORT_TASK_COMPLETION
+    UPDATE_EQUIPMENT_STATUS
+    TRANSFER_EQUIPMENT
+    UPDATE_CREW_AVAILABILITY
+    SAVE_USER
+    LOAD_INITIAL_DATA
+    SEARCH_EVENTS
+    LOAD_EVENT_TIMELINE
+    REQUEST_REPORTS
+    VIEW_REPORT
+    TASK_UPDATED
+    RESOURCE_UPDATED
+    REPORT_FAILED
+  }
+
+  ' Serializable: OCSF sends it with ObjectOutputStream.
+  ' A reply reuses the request type; error is null on success.
+  class Message <<entity>> {
+    - type : MessageType
+    - payload : Object
+    - error : String
+  }
+}
+
+' =====================================================================
 ' client.boundary - JavaFX screens (one per actor / area)
 ' =====================================================================
 package "client.boundary" {
@@ -330,8 +411,23 @@ package "client.control" {
     + showError(message : String) : void
   }
 
+  abstract class ClientController <<control>> {
+    # sendRequest(type : MessageType, payload : Object) : void
+    + {abstract} handleResponse(response : Message) : void
+  }
+
+  class CrisisSyncClient <<control>> {
+    - handlers : Map<MessageType, List<ClientController>>
+    + register(type : MessageType, controller : ClientController) : void
+    + send(request : Message) : void
+    # handleMessageFromServer(msg : Object) : void
+    # connectionClosed() : void
+    # connectionException(exception : Exception) : void
+  }
+
   class LoginClientController <<control>> {
     + login(username : String, password : String, host : String, port : int) : void
+    + handleResponse(response : Message) : void
   }
 
   class EventClientController <<control>> {
@@ -342,12 +438,14 @@ package "client.control" {
     + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage, prerequisiteIds : List<Integer>) : void
     + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
     + cancelTask(taskId : int, confirmed : boolean) : void
+    + handleResponse(response : Message) : void
   }
 
   class ReservationClientController <<control>> {
     + requestManualReservation(taskId : int, resourceIds : List<Integer>) : void
     + requestAutoAllocation(taskId : int, criterion : String) : void
     + requestReplacement(taskId : int, equipmentId : int) : void
+    + handleResponse(response : Message) : void
   }
 
   class FieldClientController <<control>> {
@@ -355,12 +453,14 @@ package "client.control" {
     + reportMalfunction(equipmentId : int, description : String) : void
     + reportShiftStart(ready : boolean) : void
     + reportTaskCompletion(taskId : int) : void
+    + handleResponse(response : Message) : void
   }
 
   class ResourcePoolClientController <<control>> {
     + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : void
     + transferEquipment(equipmentId : int, stationId : int) : void
     + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
+    + handleResponse(response : Message) : void
   }
 
   class AdminClientController <<control>> {
@@ -368,11 +468,13 @@ package "client.control" {
     + loadInitialData(filePath : String) : void
     + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : void
     + loadEventTimeline(eventId : int) : void
+    + handleResponse(response : Message) : void
   }
 
   class ReportClientController <<control>> {
     + requestReports(month : YearMonth) : void
     + viewReport(month : YearMonth, type : ReportType) : void
+    + handleResponse(response : Message) : void
   }
 }
 
@@ -404,6 +506,15 @@ package "server.boundary" {
 ' =====================================================================
 package "server.control" {
 
+  class CrisisSyncServer <<control>> {
+    # handleMessageFromClient(msg : Object, client : ConnectionToClient) : void
+    # clientConnected(client : ConnectionToClient) : void
+    # clientDisconnected(client : ConnectionToClient) : void
+    # serverStarted() : void
+    # serverStopped() : void
+    - route(request : Message, client : ConnectionToClient) : void
+  }
+
   package "admin" as server.control.admin {
 
     class AuthenticationController <<control>> {
@@ -428,6 +539,7 @@ package "server.control" {
       + openEvent(name : String, type : EventType, location : String, openedBy : User) : Event
       + cancelEvent(eventId : int) : boolean
       + closeEvent(eventId : int) : boolean
+      + loadEventStatus(eventId : int) : Event
       - calculateOperatingCosts(eventId : int) : Map<String, Double>
       - handleSettlementRejection(eventId : int, reason : String) : void
     }
@@ -438,7 +550,9 @@ package "server.control" {
       - createsCycle(taskId : int, prerequisiteIds : List<Integer>) : boolean
       + requestReservation(taskId : int, resourceIds : List<Integer>, dispatcher : User) : ReservationResult
       + requestAutoAllocation(taskId : int, criterion : String, dispatcher : User) : ReservationResult
+      + requestReplacement(taskId : int, faultyEquipmentId : int, dispatcher : User) : boolean
       + completeTask(taskId : int, commander : User) : boolean
+      + findCurrentTask(crewMember : User) : Task
       + promoteDependentTasks(taskId : int) : void
       + cancelTask(taskId : int) : boolean
       + findNonFinalDependents(taskId : int) : List<Task>
@@ -620,13 +734,32 @@ ClientListener <|-- ResourcePoolScreen
 ClientListener <|-- AdminScreen
 ClientListener <|-- ReportsScreen
 
-LoginClientController "1" -- "0..*" ClientListener : notifies
-EventClientController "1" -- "0..*" ClientListener : notifies
-ReservationClientController "1" -- "0..*" ClientListener : notifies
-FieldClientController "1" -- "0..*" ClientListener : notifies
-ResourcePoolClientController "1" -- "0..*" ClientListener : notifies
-AdminClientController "1" -- "0..*" ClientListener : notifies
-ReportClientController "1" -- "0..*" ClientListener : notifies
+ClientController "1" -- "0..*" ClientListener : notifies
+
+' =====================================================================
+' Relationships - OCSF network layer
+' =====================================================================
+AbstractServer "1" o-- "0..*" ConnectionToClient : manages
+AbstractClient <|-- CrisisSyncClient
+AbstractServer <|-- CrisisSyncServer
+
+ClientController <|-- LoginClientController
+ClientController <|-- EventClientController
+ClientController <|-- ReservationClientController
+ClientController <|-- FieldClientController
+ClientController <|-- ResourcePoolClientController
+ClientController <|-- AdminClientController
+ClientController <|-- ReportClientController
+ClientController "0..*" -- "1" CrisisSyncClient : sends via / receives from
+
+CrisisSyncServer "1" -- "1" AuthenticationController : routes to
+CrisisSyncServer "1" -- "1" AdminController : routes to
+CrisisSyncServer "1" -- "1" EventManagementController : routes to
+CrisisSyncServer "1" -- "1" TaskManagementController : routes to
+CrisisSyncServer "1" -- "1" ResourcePoolController : routes to
+CrisisSyncServer "1" -- "1" ReportController : routes to
+NotificationController "1" -- "1" CrisisSyncServer : broadcasts via
+CrisisSyncServer "1" -- "0..1" ServerMonitorListener : reports clients to
 
 ' =====================================================================
 ' Relationships - server boundary <-> server control
@@ -726,7 +859,8 @@ ReportGenerator "1" -- "0..*" Report : produces
 '   including a rejected payment.
 ' [ClientListener]
 '   Design Pattern: Observer
-'   Subjects: the client controllers (later: the OCSF client)
+'   Subjects: the client controllers (ClientController), which
+'   receive server replies and pushes from CrisisSyncClient.
 '   Observers: all screens, through ClientListener.
 '   Serves REQ-17 (live push to status screens) and keeps the
 '   layering of package.puml acyclic (no control -> boundary).
@@ -745,10 +879,19 @@ ReportGenerator "1" -- "0..*" Report : produces
 '   ClientApp / ServerApp (JavaFX Application) only load the first
 '   screen (LoginScreen / ServerMonitorScreen); they hold no logic
 '   and are not drawn.
-' [ServerMonitorScreen]
-'   Pending (OCSF): client controllers reach server
-'   controllers through CrisisSyncClient / CrisisSyncServer
-'   and Message. ServerMonitorScreen is fed by
-'   CrisisSyncServer hooks.
+' [CrisisSyncServer]
+'   OCSF: client controllers reach server controllers only
+'   through CrisisSyncClient -> CrisisSyncServer with Message.
+'   route() picks the server controller by MessageType and
+'   replies to the requesting ConnectionToClient only;
+'   NotificationController broadcasts with sendToAllClients
+'   after a successful change. Server pushes and their client owners:
+'   TASK_UPDATED -> EventClientController, FieldClientController;
+'   RESOURCE_UPDATED -> ReservationClientController,
+'   ResourcePoolClientController; REPORT_FAILED -> ReportClientController.
+'   Replacement requests go through TaskManagementController, which
+'   delegates to ResourceAllocationController.
+'   clientConnected / clientDisconnected
+'   feed ServerMonitorScreen through ServerMonitorListener.
 
 @enduml
