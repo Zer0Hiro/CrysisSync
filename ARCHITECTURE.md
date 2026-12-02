@@ -39,6 +39,8 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | ReportsScreen                               | boundary    |
 | **Client (client.control)**                 |             |
 | ClientListener (interface)                  | control     |
+| ClientController (abstract)                 | control     |
+| CrisisSyncClient                            | control     |
 | LoginClientController                       | control     |
 | EventClientController                       | control     |
 | ReservationClientController                 | control     |
@@ -71,10 +73,15 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | **Common (common.entity.report)**           |             |
 | ReportType                                  | enumeration |
 | Report                                      | entity      |
+| **Common (common.protocol)**                |             |
+| MessageType                                 | enumeration |
+| Message                                     | entity      |
 | **Server (server.boundary)**                |             |
 | ServerMonitorScreen                         | boundary    |
 | MonthlyReportScheduler                      | boundary    |
 | MockSettlementAdapter                       | boundary    |
+| **Server (server.control)**                 |             |
+| CrisisSyncServer                            | control     |
 | **Server (server.control.admin)**           |             |
 | AuthenticationController                    | control     |
 | AdminController                             | control     |
@@ -102,15 +109,10 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | EventDAO                                    | control     |
 | ResourceDAO                                 | control     |
 | ReportDAO                                   | control     |
-| **Infrastructure: OCSF (network, pending)** |             |
-| AbstractClient (OCSF library)               | TBD         |
-| ObservableClient (OCSF library)             | TBD         |
-| AbstractServer (OCSF library)               | TBD         |
-| ConnectionToClient (OCSF library)           | TBD         |
-| CrisisSyncClient                            | control     |
-| CrisisSyncServer                            | control     |
-| Message                                     | TBD         |
-| MessageType                                 | enumeration |
+| **External library (ocsf)**                 |             |
+| AbstractClient (abstract)                   | library     |
+| AbstractServer (abstract)                   | library     |
+| ConnectionToClient                          | library     |
 
 ### 2.3 Communication Rules
 
@@ -137,6 +139,14 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   does not depend on the boundary.
 - Only the server holds the MySQL credentials and runs SQL. Clients communicate
   with the server only through OCSF messages.
+- Every client controller extends `ClientController` and sends requests
+  through `CrisisSyncClient` (extends `AbstractClient`). `CrisisSyncServer`
+  (extends `AbstractServer`) routes each `Message` by its `MessageType` to one
+  server controller and replies only to the requesting `ConnectionToClient`.
+  `NotificationController` broadcasts through `CrisisSyncServer` only after a
+  successful change. The OCSF library classes are drawn grey, with no ECB
+  stereotype, because they are not our code. `ObservableClient` is not drawn:
+  the screens already observe the controllers through `ClientListener`.
 - `ClientApp` and `ServerApp` (JavaFX `Application`) are the entry points of the
   two programs and only open the first screen (`LoginScreen` and
   `ServerMonitorScreen`); they hold no logic and are not drawn in the class diagram.
