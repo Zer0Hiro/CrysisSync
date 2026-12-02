@@ -662,15 +662,21 @@ package "server.dao" {
 
   class EventDAO <<control>> {
     + saveEvent(event : Event) : void
+    + findEvent(eventId : int) : Event
     + findEventsWithLastTaskClosedIn(month : YearMonth) : List<Event>
     + search(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
+    + saveAuditEntry(entry : AuditLogEntry) : void
+    + findAuditByEvent(eventId : int) : List<AuditLogEntry>
+  }
+
+  class TaskDAO <<control>> {
     + findTask(taskId : int) : Task
+    + findByEvent(eventId : int) : List<Task>
+    + findActiveTaskOf(crewMemberId : int) : Task
     + saveTask(task : Task) : void
     + updateTaskState(taskId : int, state : TaskState) : void
     + findDependents(taskId : int) : List<Task>
     + savePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
-    + saveAuditEntry(entry : AuditLogEntry) : void
-    + findAuditByEvent(eventId : int) : List<AuditLogEntry>
   }
 
   class ResourceDAO <<control>> {
@@ -800,7 +806,7 @@ ReportGenerator <|-- UtilizationReportGenerator
 AuthenticationController "1" -- "1" UserDAO : reads
 ResourceAllocationController "1" -- "1" ResourceDAO : locks and updates
 ProximityAllocationStrategy "1" -- "1" ResourceDAO : queries candidates
-TaskManagementController "1" -- "1" EventDAO : persists tasks
+TaskManagementController "1" -- "1" TaskDAO : persists tasks
 EventManagementController "1" -- "1" EventDAO : persists
 EventManagementController "1" -- "1" ResourceDAO : reads usage
 ResourcePoolController "1" -- "1" ResourceDAO : updates
@@ -814,6 +820,7 @@ UtilizationReportGenerator "1" -- "1" ResourceDAO : reads
 
 UserDAO "0..*" -- "1" DBConnector : connects via
 EventDAO "0..*" -- "1" DBConnector : connects via
+TaskDAO "0..*" -- "1" DBConnector : connects via
 ResourceDAO "0..*" -- "1" DBConnector : connects via
 ReportDAO "0..*" -- "1" DBConnector : connects via
 
