@@ -28,105 +28,79 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 | Class                                       | Stereotype  |
 |---------------------------------------------|-------------|
-| **JavaFX (javafx)**                         |             |
-| Application (abstract, JavaFX library)      | boundary    |
 | **Client (client.boundary)**                |             |
-| ClientApp                                   | boundary    |
 | LoginScreen                                 | boundary    |
 | EventStatusScreen                           | boundary    |
-| ResourceReservationScreen                   | boundary    |
-| ReplacementEquipmentScreen                  | boundary    |
-| OpenEventScreen                             | boundary    |
-| CreateTaskScreen                            | boundary    |
-| TaskTreeScreen                              | boundary    |
-| MyTaskScreen                                | boundary    |
-| ShiftReadinessScreen                        | boundary    |
-| EquipmentPoolScreen                         | boundary    |
-| PersonnelScreen                             | boundary    |
-| UserManagementScreen                        | boundary    |
-| DataLoadScreen                              | boundary    |
-| EventHistoryScreen                          | boundary    |
+| EventEditorScreen                           | boundary    |
+| ReservationScreen                           | boundary    |
+| FieldScreen                                 | boundary    |
+| ResourcePoolScreen                          | boundary    |
+| AdminScreen                                 | boundary    |
 | ReportsScreen                               | boundary    |
 | **Client (client.control)**                 |             |
+| ClientListener (interface)                  | control     |
 | LoginClientController                       | control     |
 | EventClientController                       | control     |
-| TaskClientController                        | control     |
 | ReservationClientController                 | control     |
 | FieldClientController                       | control     |
 | ResourcePoolClientController                | control     |
-| UserManagementClientController              | control     |
-| DataLoadClientController                    | control     |
-| EventHistoryClientController                | control     |
+| AdminClientController                       | control     |
 | ReportClientController                      | control     |
-| LoginListener (interface)                   | control     |
-| EventStatusListener (interface)             | control     |
-| ReservationListener (interface)             | control     |
-| TaskFormListener (interface)                | control     |
-| TaskTreeListener (interface)                | control     |
-| MyTaskListener (interface)                  | control     |
-| DataLoadListener (interface)                | control     |
-| ReportListener (interface)                  | control     |
-| **Common (common.entity)**                  |             |
+| **Common (common.entity.user)**             |             |
 | UserRole                                    | enumeration |
+| User                                        | entity      |
+| AuditLogEntry                               | entity      |
+| **Common (common.entity.event)**            |             |
 | EventType                                   | enumeration |
 | EventStatus                                 | enumeration |
 | TaskState                                   | enumeration |
+| Event                                       | entity      |
+| Task                                        | entity      |
+| **Common (common.entity.resource)**         |             |
 | ResourceStatus                              | enumeration |
 | EquipmentType                               | enumeration |
 | CrewRole                                    | enumeration |
 | UnavailabilityReason                        | enumeration |
-| ReportType                                  | enumeration |
-| AuditAction                                 | enumeration |
-| User                                        | entity      |
-| Event                                       | entity      |
-| Task                                        | entity      |
 | ResourcePackage                             | entity      |
 | ResourceReservation                         | entity      |
 | Resource (abstract)                         | entity      |
 | Equipment                                   | entity      |
 | CrewMember                                  | entity      |
 | Station                                     | entity      |
-| Report (abstract)                           | entity      |
-| SLAReport                                   | entity      |
-| SLAReportRow                                | entity      |
-| ResourceUtilizationReport                   | entity      |
-| UtilizationReportRow                        | entity      |
-| AuditLogEntry                               | entity      |
-| CostSummary                                 | entity      |
 | ReservationResult                           | entity      |
-| SettlementApproval                          | entity      |
+| **Common (common.entity.report)**           |             |
+| ReportType                                  | enumeration |
+| Report                                      | entity      |
 | **Server (server.boundary)**                |             |
-| ServerApp                                   | boundary    |
 | ServerMonitorScreen                         | boundary    |
 | MonthlyReportScheduler                      | boundary    |
 | MockSettlementAdapter                       | boundary    |
-| **Server (server.control)**                 |             |
+| **Server (server.control.admin)**           |             |
 | AuthenticationController                    | control     |
+| AdminController                             | control     |
+| **Server (server.control.event)**           |             |
 | EventManagementController                   | control     |
-| SettlementService (abstract)                | control     |
 | TaskManagementController                    | control     |
+| SettlementService (abstract)                | control     |
+| **Server (server.control.resource)**        |             |
 | ResourceAllocationController                | control     |
 | AllocationStrategy (abstract)               | control     |
 | ProximityAllocationStrategy                 | control     |
 | ResourcePoolController                      | control     |
-| NotificationController                      | control     |
-| CostCalculationController                   | control     |
-| UserManagementController                    | control     |
-| DataLoadController                          | control     |
-| EventHistoryController                      | control     |
-| AuditLogController                          | control     |
+| **Server (server.control.report)**          |             |
 | ReportController                            | control     |
 | ReportGenerator (abstract)                  | control     |
 | SLAReportGenerator                          | control     |
 | UtilizationReportGenerator                  | control     |
+| **Server (server.control.support)**         |             |
+| NotificationController                      | control     |
+| AuditLogController                          | control     |
 | ServerMonitorListener (interface)           | control     |
 | **Server (server.dao)**                     |             |
 | DBConnector                                 | control     |
 | UserDAO                                     | control     |
 | EventDAO                                    | control     |
-| TaskDAO                                     | control     |
 | ResourceDAO                                 | control     |
-| AuditLogDAO                                 | control     |
 | ReportDAO                                   | control     |
 | **Infrastructure: OCSF (network, pending)** |             |
 | AbstractClient (OCSF library)               | TBD         |
@@ -142,13 +116,30 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 - A `<<boundary>>` class communicates only with `<<control>>` classes. It is
   never linked to an `<<entity>>` class or to the data access layer.
+- A `<<control>>` class never depends on a `<<boundary>>` class. The client
+  screens implement `ClientListener` and `ServerMonitorScreen` implements
+  `ServerMonitorListener`; both interfaces are defined in the control
+  packages (Observer), so the layering of the package diagram stays acyclic.
+- The packages follow the package diagram: `common.entity` is split into
+  `user`, `event`, `resource` and `report`, and `server.control` into
+  `admin`, `event`, `resource`, `report` and `support`.
 - Server controllers are linked to the entities they manage.
 - The data access classes (`DBConnector` and the DAOs) are `<<control>>`. They
-  belong to the server only and are linked to the entities they map.
+  belong to the server only, are linked to the controllers that use them and
+  to `DBConnector`, and the entities they map appear in their method signatures.
+- An operation that can fail returns its result to the requesting client only
+  (`ReservationResult` or `boolean`); the server broadcasts updates to all
+  clients only after a successful change.
+- `TaskManagementController` owns the task state. `ResourceAllocationController`
+  owns the resources: it reserves and releases them through `ResourceDAO`.
+- The abstract `SettlementService` lives in `server.control`;
+  `MockSettlementAdapter` in `server.boundary` extends it, so the controller
+  does not depend on the boundary.
 - Only the server holds the MySQL credentials and runs SQL. Clients communicate
   with the server only through OCSF messages.
-- `ClientApp` and `ServerApp` extend the JavaFX `Application` class. They are
-  the entry points of the two programs: each one opens its first screen (`LoginScreen` and `ServerMonitorScreen`).
+- `ClientApp` and `ServerApp` (JavaFX `Application`) are the entry points of the
+  two programs and only open the first screen (`LoginScreen` and
+  `ServerMonitorScreen`); they hold no logic and are not drawn in the class diagram.
 
 ### 2.4 Request Flow
 
