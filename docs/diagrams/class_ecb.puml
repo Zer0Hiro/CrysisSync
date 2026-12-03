@@ -556,6 +556,7 @@ package "server.control" {
       + promoteDependentTasks(taskId : int) : void
       + cancelTask(taskId : int) : boolean
       + findNonFinalDependents(taskId : int) : List<Task>
+      + findTasksOfEvent(eventId : int) : List<Task>
     }
 
     abstract class SettlementService <<control>> {
@@ -784,7 +785,7 @@ EventManagementController "1" -- "1" SettlementService : settles via
 ResourceAllocationController "1" -- "1" NotificationController : notifies
 TaskManagementController "1" -- "1" ResourceAllocationController : delegates resource handling to
 TaskManagementController "1" -- "1" NotificationController : notifies
-EventManagementController "1" -- "1" TaskManagementController : cancels tasks via
+EventManagementController "1" -- "1" TaskManagementController : reads and cancels tasks via
 EventManagementController "1" -- "1" NotificationController : notifies
 ResourcePoolController "1" -- "1" NotificationController : notifies
 EventManagementController "1" -- "1" AuditLogController : records
