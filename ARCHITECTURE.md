@@ -159,13 +159,33 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   The OCSF library classes are drawn grey, with no ECB
   stereotype, because they are not our code. `ObservableClient` is not drawn:
   the screens already observe the controllers through `ClientListener`.
+- All client-server traffic is encrypted with TLS 1.3 (REQ-20):
+  `CrisisSyncClient` and `CrisisSyncServer` open their OCSF sockets as TLS
+  sockets (`javax.net.ssl`). A note on `CrisisSyncServer` shows this.
 - `ClientApp` and `ServerApp` (JavaFX `Application`) are the entry points of the
   two programs and only open the first screen (`LoginScreen` and
   `ServerMonitorScreen`); they hold no logic and are not drawn in the class diagram.
 
 ### 2.4 Request Flow
 
-<!-- Screen -> client control -> OCSF -> server control -> DAO -> MySQL -->
+Every request follows the same path. Example: the dispatcher reserves a
+resource package manually.
+
+1. `ReservationScreen` calls `ReservationClientController.requestManualReservation`.
+2. The controller wraps the request in a `Message` (`MANUAL_RESERVATION`) and
+   sends it through `CrisisSyncClient` over OCSF.
+3. `CrisisSyncServer.handleMessageFromClient` receives it, `authorize()` checks
+   the session user's role, and `route()` passes it to
+   `TaskManagementController.requestReservation`.
+4. `TaskManagementController` delegates to `ResourceAllocationController`,
+   which reserves the package through `ResourceDAO` in one transaction
+   (see section 5).
+5. The `ReservationResult` goes back only to the requesting
+   `ConnectionToClient`. `CrisisSyncClient` hands it to
+   `ReservationClientController`, which updates the screen through
+   `ClientListener`.
+6. On success, `NotificationController` broadcasts `TASK_UPDATED` and
+   `RESOURCE_UPDATED` to all clients through `ClientBroadcaster` (REQ-17).
 
 ## 3. UML Diagrams
 
@@ -189,8 +209,57 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 ## 4. Design Pattern
 
-<!-- Which pattern, where it is implemented, which requirement it serves -->
+**Main pattern: Strategy for automatic resource allocation.**
+
+- **Where:** `ResourceAllocationController` (context) holds an
+  `AllocationStrategy` (abstract strategy). `ProximityAllocationStrategy` is
+  the concrete strategy. It picks the nearest available equipment and crew
+  (`selectEquipment`, `selectCrew`).
+- **Requirement:** REQ-05. The system selects each resource by the allocation
+  criterion the dispatcher chooses. The project story says new criteria will
+  be added later. A new criterion is one new `AllocationStrategy` subclass,
+  and `ResourceAllocationController` does not change.
+- A visible note on `AllocationStrategy` in the class diagram shows this.
+
+Other patterns in the model, each with its own note in the diagram:
+
+| Pattern  | Classes                                                              | Why                                                                    |
+|----------|----------------------------------------------------------------------|------------------------------------------------------------------------|
+| Strategy | `ReportController`, `ReportGenerator`, `SLAReportGenerator`, `UtilizationReportGenerator` | A new report type is one subclass plus one `ReportType` value. |
+| Adapter  | `SettlementService`, `MockSettlementAdapter`                         | Simulates the national clearing and settlement system, including a rejected payment. |
+| Observer | `ClientListener` and the client screens                              | Live updates to the status screens (REQ-17) with no control-to-boundary dependency. |
+| Observer | `ServerMonitorListener`, `ServerMonitorScreen`                       | The server screen shows connected clients without the server depending on it. |
+| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to all clients without depending on the OCSF server. |
 
 ## 5. Race Condition Prevention
 
-<!-- Optimistic / pessimistic locking, how the server handles conflicts -->
+**Risk:** two dispatchers, or two automatic allocations, try to reserve the
+same available resource at the same time. REQ-18 allows 0 double reservations
+in 1,000 concurrent attempts.
+
+**Approach: pessimistic locking in the database.** All reservations go through
+`ResourceAllocationController` and then `ResourceDAO.reservePackage`, which
+runs in one JDBC transaction:
+
+1. Turn off auto-commit.
+2. `SELECT ... FOR UPDATE` on every resource of the package, in ascending id
+   order. Locking in a fixed order prevents deadlocks between two packages
+   that share resources.
+3. If every resource is `AVAILABLE`, set each one to `RESERVED`, insert the
+   `ResourceReservation` rows and commit. The task becomes Active (REQ-01).
+4. If any resource is not available, roll back, so none of the package's
+   resources stay reserved (REQ-02). The task stays Ready (REQ-03), and the
+   dispatcher gets a `ReservationResult` with `conflictingResourceId`.
+
+A second request for the same resource waits on the row lock until the first
+transaction ends. It then reads the new status and fails cleanly. The entities
+need no version fields.
+
+**Automatic allocation:** if a resource chosen by `AllocationStrategy` was
+taken by a concurrent allocation, `ResourceAllocationController.retryWithAlternative`
+asks the strategy for the next-best resource (REQ-06), at most
+`MAX_ALTERNATIVE_ATTEMPTS` (2) times.
+
+**Broadcast after commit:** `NotificationController` pushes the change to all
+clients only after the transaction commits, so no screen shows a reservation
+that was rolled back.
