@@ -107,6 +107,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | DBConnector                                 | control     |
 | UserDAO                                     | control     |
 | EventDAO                                    | control     |
+| TaskDAO                                     | control     |
 | ResourceDAO                                 | control     |
 | ReportDAO                                   | control     |
 | **External library (ocsf)**                 |             |
