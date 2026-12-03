@@ -27,93 +27,251 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 ### 2.2 Class Mapping
 
-| Class                              | Stereotype  |
-|------------------------------------|-------------|
-| **Client**                         |             |
-| LoginScreen                        | boundary    |
-| EventStatusScreen                  | boundary    |
-| ResourceReservationScreen          | boundary    |
-| ReportsScreen                      | boundary    |
-| LoginClientController              | control     |
-| ReservationClientController        | control     |
-| TaskClientController               | control     |
-| ReportClientController             | control     |
-| **Common**                         |             |
-| User                               | entity      |
-| Event                              | entity      |
-| Task                               | entity      |
-| ResourcePackage                    | entity      |
-| Resource (abstract)                | entity      |
-| Equipment                          | entity      |
-| CrewMember                         | entity      |
-| Station                            | entity      |
-| SLAReport                          | entity      |
-| SLAReportRow                       | entity      |
-| UserRole                           | enumeration |
-| EventType                          | enumeration |
-| TaskState                          | enumeration |
-| ResourceStatus                     | enumeration |
-| EquipmentType                      | enumeration |
-| CrewRole                           | enumeration |
-| **Server**                         |             |
-| ServerMonitorScreen                | boundary    |
-| MonthlyReportScheduler             | boundary    |
-| AuthenticationController           | control     |
-| ResourceAllocationController       | control     |
-| TaskManagementController           | control     |
-| NotificationController             | control     |
-| ReportController                   | control     |
-| ReportGenerator (abstract)         | control     |
-| SLAReportGenerator                 | control     |
-| **Infrastructure: OCSF (network)** |             |
-| AbstractClient (OCSF library)      | TBD         |
-| ObservableClient (OCSF library)    | TBD         |
-| AbstractServer (OCSF library)      | TBD         |
-| ConnectionToClient (OCSF library)  | TBD         |
-| CrisisSyncClient                   | control     |
-| CrisisSyncServer                   | control     |
-| Message                            | TBD         |
-| MessageType                        | enumeration |
-| **Infrastructure: Data Access**    |             |
-| DBConnector                        | TBD         |
-| UserDAO                            | TBD         |
-| EventDAO                           | TBD         |
-| TaskDAO                            | TBD         |
-| ResourceDAO                        | TBD         |
-| ReportDAO                          | TBD         |
+| Class                                       | Stereotype  |
+|---------------------------------------------|-------------|
+| **Client (client.boundary)**                |             |
+| ClientApp                                   | boundary    |
+| LoginScreen                                 | boundary    |
+| EventStatusScreen                           | boundary    |
+| EventEditorScreen                           | boundary    |
+| ReservationScreen                           | boundary    |
+| FieldScreen                                 | boundary    |
+| ResourcePoolScreen                          | boundary    |
+| AdminScreen                                 | boundary    |
+| ReportsScreen                               | boundary    |
+| **Client (client.control)**                 |             |
+| ClientListener (interface)                  | control     |
+| ClientController (abstract)                 | control     |
+| CrisisSyncClient                            | control     |
+| LoginClientController                       | control     |
+| EventClientController                       | control     |
+| ReservationClientController                 | control     |
+| FieldClientController                       | control     |
+| ResourcePoolClientController                | control     |
+| AdminClientController                       | control     |
+| ReportClientController                      | control     |
+| **Common (common.entity.user)**             |             |
+| UserRole                                    | enumeration |
+| User                                        | entity      |
+| AuditLogEntry                               | entity      |
+| **Common (common.entity.event)**            |             |
+| EventType                                   | enumeration |
+| EventStatus                                 | enumeration |
+| TaskState                                   | enumeration |
+| Event                                       | entity      |
+| Task                                        | entity      |
+| **Common (common.entity.resource)**         |             |
+| ResourceStatus                              | enumeration |
+| EquipmentType                               | enumeration |
+| CrewRole                                    | enumeration |
+| UnavailabilityReason                        | enumeration |
+| ResourcePackage                             | entity      |
+| ResourceReservation                         | entity      |
+| Resource (abstract)                         | entity      |
+| Equipment                                   | entity      |
+| CrewMember                                  | entity      |
+| Station                                     | entity      |
+| ReservationResult                           | entity      |
+| **Common (common.entity.report)**           |             |
+| ReportType                                  | enumeration |
+| Report                                      | entity      |
+| **Common (common.protocol)**                |             |
+| MessageType                                 | enumeration |
+| Message                                     | entity      |
+| **Server (server.boundary)**                |             |
+| ServerApp                                   | boundary    |
+| ServerMonitorScreen                         | boundary    |
+| MonthlyReportScheduler                      | boundary    |
+| MockSettlementAdapter                       | boundary    |
+| **Server (server.control)**                 |             |
+| CrisisSyncServer                            | control     |
+| **Server (server.control.admin)**           |             |
+| AuthenticationController                    | control     |
+| AdminController                             | control     |
+| **Server (server.control.event)**           |             |
+| EventManagementController                   | control     |
+| TaskManagementController                    | control     |
+| SettlementService (abstract)                | control     |
+| **Server (server.control.resource)**        |             |
+| ResourceAllocationController                | control     |
+| AllocationStrategy (abstract)               | control     |
+| ProximityAllocationStrategy                 | control     |
+| ResourcePoolController                      | control     |
+| **Server (server.control.report)**          |             |
+| ReportController                            | control     |
+| ReportGenerator (abstract)                  | control     |
+| SLAReportGenerator                          | control     |
+| UtilizationReportGenerator                  | control     |
+| **Server (server.control.support)**         |             |
+| NotificationController                      | control     |
+| AuditLogController                          | control     |
+| ServerMonitorListener (interface)           | control     |
+| ClientBroadcaster (interface)               | control     |
+| **Server (server.dao)**                     |             |
+| DBConnector                                 | control     |
+| UserDAO                                     | control     |
+| EventDAO                                    | control     |
+| TaskDAO                                     | control     |
+| ResourceDAO                                 | control     |
+| ReportDAO                                   | control     |
+| **External library (ocsf)**                 |             |
+| AbstractClient (abstract)                   | library     |
+| AbstractServer (abstract)                   | library     |
+| ConnectionToClient                          | library     |
+| **External library (jdbc)**                 |             |
+| Connection (interface)                      | library     |
+| **External library (javafx)**               |             |
+| Application (abstract)                      | library     |
 
 ### 2.3 Communication Rules
 
-<!-- Boundary <-> Control only, DB access via server DAO only, no System class -->
+- A `<<boundary>>` class communicates only with `<<control>>` classes. It is
+  never linked to an `<<entity>>` class or to the data access layer.
+- A `<<control>>` class never depends on a `<<boundary>>` class. The client
+  screens implement `ClientListener` and `ServerMonitorScreen` implements
+  `ServerMonitorListener`; both interfaces are defined in the control
+  packages (Observer), so the layering of the package diagram stays acyclic.
+- The packages follow the package diagram: `common.entity` is split into
+  `user`, `event`, `resource` and `report`, and `server.control` into
+  `admin`, `event`, `resource`, `report` and `support`.
+- Server controllers are linked to the entities they manage.
+- `AdminController` reads event history read-only through the DAOs
+  (`EventDAO`, `TaskDAO`, `ResourceDAO`), so `admin` does not depend on
+  `event` (no package cycle).
+- The data access classes (`DBConnector` and the DAOs) are `<<control>>`. They
+  belong to the server only, are linked to the controllers that use them and
+  to `DBConnector`, and the entities they map appear in their method signatures.
+- An operation that can fail returns its result to the requesting client only
+  (`ReservationResult` or `boolean`); the server broadcasts updates to all
+  clients only after a successful change.
+- `TaskManagementController` owns the task state. `ResourceAllocationController`
+  owns the resources: it reserves and releases them through `ResourceDAO`.
+- The abstract `SettlementService` lives in `server.control`;
+  `MockSettlementAdapter` in `server.boundary` extends it, so the controller
+  does not depend on the boundary.
+- Only the server holds the MySQL credentials and runs SQL. Clients communicate
+  with the server only through OCSF messages.
+- Every client controller extends `ClientController` and sends requests
+  through `CrisisSyncClient` (extends `AbstractClient`). `CrisisSyncServer`
+  (extends `AbstractServer`) routes each `Message` by its `MessageType` to one
+  server controller and replies only to the requesting `ConnectionToClient`.
+  Before routing, `CrisisSyncServer.authorize()` checks the session user's
+  role for the `MessageType` with `AuthenticationController.isAuthorized`
+  (for example, only the dispatcher closes or cancels events);
+  `TaskManagementController` also checks that a field commander acts only
+  on his own task.
+  `NotificationController` broadcasts only after a successful change, through
+  the `ClientBroadcaster` interface in `support`, which `CrisisSyncServer`
+  implements; so `support` never depends on `CrisisSyncServer` (no cycle).
+  The OCSF library classes are drawn grey, with no ECB
+  stereotype, because they are not our code. `ObservableClient` is not drawn:
+  the screens already observe the controllers through `ClientListener`.
+- All client-server traffic is encrypted with TLS 1.3 (REQ-20):
+  `CrisisSyncClient` and `CrisisSyncServer` open their OCSF sockets as TLS
+  sockets (`javax.net.ssl`). A note on `CrisisSyncServer` shows this.
+- `ClientApp` and `ServerApp` extend the JavaFX `Application` class and are the
+  entry points of the two programs: `ClientApp` opens `LoginScreen`, and
+  `ServerApp` starts `CrisisSyncServer` and opens `ServerMonitorScreen`. They
+  hold no business logic. Only `Application` is drawn from JavaFX (grey, no
+  stereotype, like OCSF); widgets and loaders depend on the implementation.
 
 ### 2.4 Request Flow
 
-<!-- Screen -> client control -> OCSF -> server control -> DAO -> MySQL -->
+Every request follows the same path. Example: the dispatcher reserves a
+resource package manually.
+
+1. `ReservationScreen` calls `ReservationClientController.requestManualReservation`.
+2. The controller wraps the request in a `Message` (`MANUAL_RESERVATION`) and
+   sends it through `CrisisSyncClient` over OCSF.
+3. `CrisisSyncServer.handleMessageFromClient` receives it, `authorize()` checks
+   the session user's role, and `route()` passes it to
+   `TaskManagementController.requestReservation`.
+4. `TaskManagementController` delegates to `ResourceAllocationController`,
+   which reserves the package through `ResourceDAO` in one transaction
+   (see section 5).
+5. The `ReservationResult` goes back only to the requesting
+   `ConnectionToClient`. `CrisisSyncClient` hands it to
+   `ReservationClientController`, which updates the screen through
+   `ClientListener`.
+6. On success, `NotificationController` broadcasts `TASK_UPDATED` and
+   `RESOURCE_UPDATED` to all clients through `ClientBroadcaster` (REQ-17).
 
 ## 3. UML Diagrams
 
 ### 3.1 Activity Diagrams
 
-<!-- ![Reserve Resource Package](diagrams/activity_reserve.png) -->
-<!-- ![SLA Report](diagrams/activity_sla_report.png) -->
+<!-- ![Reserve Resource Package](docs/diagrams/activity_reserve.png) -->
+<!-- ![SLA Report](docs/diagrams/activity_sla_report.png) -->
 
 ### 3.2 ECB Class Diagram
 
-<!-- ![Class Diagram](diagrams/class_ecb.png) -->
+[![ECB Class Diagram](docs/diagrams/class_ecb.png)](docs/diagrams/class_ecb.png)
+
+*The diagram is large: click it to open it at full size.
+Source: [`class_ecb.puml`](docs/diagrams/class_ecb.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.3 Sequence Diagrams
 
-<!-- ![Reserve Resource Package](diagrams/sequence_reserve.png) -->
-<!-- ![SLA Report](diagrams/sequence_sla_report.png) -->
+<!-- ![Reserve Resource Package](docs/diagrams/sequence_reserve.png) -->
+<!-- ![SLA Report](docs/diagrams/sequence_sla_report.png) -->
 
 ### 3.4 Package Diagram
 
-<!-- ![Package Diagram](diagrams/package.png) -->
+<!-- ![Package Diagram](docs/diagrams/package.png) -->
 
 ## 4. Design Pattern
 
-<!-- Which pattern, where it is implemented, which requirement it serves -->
+**Main pattern: Strategy for automatic resource allocation.**
+
+- **Where:** `ResourceAllocationController` (context) holds an
+  `AllocationStrategy` (abstract strategy). `ProximityAllocationStrategy` is
+  the concrete strategy. It picks the nearest available equipment and crew
+  (`selectEquipment`, `selectCrew`).
+- **Requirement:** REQ-05. The system selects each resource by the allocation
+  criterion the dispatcher chooses. The project story says new criteria will
+  be added later. A new criterion is one new `AllocationStrategy` subclass,
+  and `ResourceAllocationController` does not change.
+- A visible note on `AllocationStrategy` in the class diagram shows this.
+
+Other patterns in the model, each with its own note in the diagram:
+
+| Pattern  | Classes                                                              | Why                                                                    |
+|----------|----------------------------------------------------------------------|------------------------------------------------------------------------|
+| Strategy | `ReportController`, `ReportGenerator`, `SLAReportGenerator`, `UtilizationReportGenerator` | A new report type is one subclass plus one `ReportType` value. |
+| Adapter  | `SettlementService`, `MockSettlementAdapter`                         | Simulates the national clearing and settlement system, including a rejected payment. |
+| Observer | `ClientListener` and the client screens                              | Live updates to the status screens (REQ-17) with no control-to-boundary dependency. |
+| Observer | `ServerMonitorListener`, `ServerMonitorScreen`                       | The server screen shows connected clients without the server depending on it. |
+| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to all clients without depending on the OCSF server. |
 
 ## 5. Race Condition Prevention
 
-<!-- Optimistic / pessimistic locking, how the server handles conflicts -->
+**Risk:** two dispatchers, or two automatic allocations, try to reserve the
+same available resource at the same time. REQ-18 allows 0 double reservations
+in 1,000 concurrent attempts.
+
+**Approach: pessimistic locking in the database.** All reservations go through
+`ResourceAllocationController` and then `ResourceDAO.reservePackage`, which
+runs in one JDBC transaction:
+
+1. Turn off auto-commit.
+2. `SELECT ... FOR UPDATE` on every resource of the package, in ascending id
+   order. Locking in a fixed order prevents deadlocks between two packages
+   that share resources.
+3. If every resource is `AVAILABLE`, set each one to `RESERVED`, insert the
+   `ResourceReservation` rows and commit. The task becomes Active (REQ-01).
+4. If any resource is not available, roll back, so none of the package's
+   resources stay reserved (REQ-02). The task stays Ready (REQ-03), and the
+   dispatcher gets a `ReservationResult` with `conflictingResourceId`.
+
+A second request for the same resource waits on the row lock until the first
+transaction ends. It then reads the new status and fails cleanly. The entities
+need no version fields.
+
+**Automatic allocation:** if a resource chosen by `AllocationStrategy` was
+taken by a concurrent allocation, `ResourceAllocationController.retryWithAlternative`
+asks the strategy for the next-best resource (REQ-06), at most
+`MAX_ALTERNATIVE_ATTEMPTS` (2) times.
+
+**Broadcast after commit:** `NotificationController` pushes the change to all
+clients only after the transaction commits, so no screen shows a reservation
+that was rolled back.

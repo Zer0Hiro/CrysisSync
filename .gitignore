@@ -28,3 +28,5 @@ Thumbs.db
 
 # Assignment zips
 *.zip
+# Temporary Visual Paradigm XML layout export
+tmp_vp_xml/
