@@ -900,9 +900,8 @@ ReportController "1" -- "0..*" Report : stores
 ReportGenerator "1" -- "0..*" Report : produces
 
 ' =====================================================================
-' Design pattern notes (visible). VP's PlantUML importer rejects notes
-' attached to classes: before importing into VP, delete this block and
-' re-create each note in VP (Note + Anchor to the class).
+' Visible notes (design patterns, TLS, entry points). They are converted
+' into G11_Assignment2.vpp as VP notes anchored to their classes.
 ' =====================================================================
 note top of AllocationStrategy
   <b>Design Pattern: Strategy</b>

@@ -204,7 +204,10 @@ resource package manually.
 
 ### 3.2 ECB Class Diagram
 
-<!-- ![Class Diagram](docs/diagrams/class_ecb.png) -->
+[![ECB Class Diagram](docs/diagrams/class_ecb.png)](docs/diagrams/class_ecb.png)
+
+*The diagram is large: click it to open it at full size.
+Source: [`class_ecb.puml`](docs/diagrams/class_ecb.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.3 Sequence Diagrams
 
