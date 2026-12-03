@@ -316,6 +316,7 @@ package "common.protocol" {
     LOAD_INITIAL_DATA
     SEARCH_EVENTS
     LOAD_EVENT_TIMELINE
+    LOAD_EVENT_DETAILS
     REQUEST_REPORTS
     VIEW_REPORT
     TASK_UPDATED
@@ -368,7 +369,7 @@ package "client.boundary" {
   class ReservationScreen <<boundary>> {
     + onConfirmReservation() : void
     + onAutoAllocateClicked() : void
-    + onSelectReplacementClicked() : void
+    + onRequestReplacementClicked() : void
     + showSuccess(message : String) : void
     + showConflict(message : String) : void
   }
@@ -444,7 +445,7 @@ package "client.control" {
   class ReservationClientController <<control>> {
     + requestManualReservation(taskId : int, resourceIds : List<Integer>) : void
     + requestAutoAllocation(taskId : int, criterion : String) : void
-    + requestReplacement(taskId : int, equipmentId : int) : void
+    + requestReplacement(taskId : int, faultyEquipmentId : int) : void
     + handleResponse(response : Message) : void
   }
 
@@ -468,6 +469,7 @@ package "client.control" {
     + loadInitialData(filePath : String) : void
     + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : void
     + loadEventTimeline(eventId : int) : void
+    + loadEventDetails(eventId : int) : void
     + handleResponse(response : Message) : void
   }
 
@@ -512,7 +514,9 @@ package "server.control" {
     # clientDisconnected(client : ConnectionToClient) : void
     # serverStarted() : void
     # serverStopped() : void
+    + broadcast(msg : Message) : void
     - route(request : Message, client : ConnectionToClient) : void
+    - authorize(request : Message, client : ConnectionToClient) : boolean
   }
 
   package "admin" as server.control.admin {
@@ -529,6 +533,7 @@ package "server.control" {
       - validateRecords(filePath : String) : boolean
       + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
       + loadTimeline(eventId : int) : List<AuditLogEntry>
+      + loadEventDetails(eventId : int) : Event
     }
 
   }
@@ -573,7 +578,7 @@ package "server.control" {
       + allocateAutomatically(taskId : int, strategy : AllocationStrategy) : ReservationResult
       - selectStrategy(criterion : String) : AllocationStrategy
       + retryWithAlternative(taskId : int, failedResourceId : int, attempt : int) : Resource
-      + allocateReplacement(taskId : int, faultyId : int, replacementId : int) : boolean
+      + allocateReplacement(taskId : int, faultyId : int) : boolean
       + releaseResources(taskId : int) : void
     }
 
@@ -638,6 +643,10 @@ package "server.control" {
     interface ServerMonitorListener <<control>> {
       + updateClientStatus(host : String, ip : String, status : String) : void
       + appendLog(entry : String) : void
+    }
+
+    interface ClientBroadcaster <<control>> {
+      + broadcast(msg : Message) : void
     }
 
   }
@@ -749,6 +758,7 @@ ClientController "1" -- "0..*" ClientListener : notifies
 AbstractServer "1" o-- "0..*" ConnectionToClient : manages
 AbstractClient <|-- CrisisSyncClient
 AbstractServer <|-- CrisisSyncServer
+ClientBroadcaster <|-- CrisisSyncServer
 
 ClientController <|-- LoginClientController
 ClientController <|-- EventClientController
@@ -759,13 +769,13 @@ ClientController <|-- AdminClientController
 ClientController <|-- ReportClientController
 ClientController "0..*" -- "1" CrisisSyncClient : sends via / receives from
 
-CrisisSyncServer "1" -- "1" AuthenticationController : routes to
+CrisisSyncServer "1" -- "1" AuthenticationController : authenticates and authorizes with
 CrisisSyncServer "1" -- "1" AdminController : routes to
 CrisisSyncServer "1" -- "1" EventManagementController : routes to
 CrisisSyncServer "1" -- "1" TaskManagementController : routes to
 CrisisSyncServer "1" -- "1" ResourcePoolController : routes to
 CrisisSyncServer "1" -- "1" ReportController : routes to
-NotificationController "1" -- "1" CrisisSyncServer : broadcasts via
+NotificationController "1" -- "1" ClientBroadcaster : broadcasts via
 CrisisSyncServer "1" -- "0..1" ServerMonitorListener : reports clients to
 
 ' =====================================================================
@@ -812,7 +822,8 @@ EventManagementController "1" -- "1" EventDAO : persists
 EventManagementController "1" -- "1" ResourceDAO : reads usage
 ResourcePoolController "1" -- "1" ResourceDAO : updates
 AdminController "1" -- "1" UserDAO : persists
-AdminController "1" -- "1" ResourceDAO : loads into
+AdminController "1" -- "1" ResourceDAO : loads into and reads reservations
+AdminController "1" -- "1" TaskDAO : reads event tasks
 AdminController "1" -- "1" EventDAO : reads history
 AuditLogController "1" -- "1" EventDAO : persists entries
 ReportController "1" -- "1" ReportDAO : stores
@@ -840,49 +851,65 @@ ReportController "1" -- "0..*" Report : stores
 ReportGenerator "1" -- "0..*" Report : produces
 
 ' =====================================================================
-' Notes to add manually in Visual Paradigm (Note + Anchor to the class).
-' VP's PlantUML importer rejects notes attached to classes.
+' Design pattern notes (visible). VP's PlantUML importer rejects notes
+' attached to classes: before importing into VP, delete this block and
+' re-create each note in VP (Note + Anchor to the class).
 ' =====================================================================
-' [AllocationStrategy]
-'   Design Pattern: Strategy
-'   Context: ResourceAllocationController
-'   Strategy: AllocationStrategy
-'   Concrete: ProximityAllocationStrategy
-'   Serves REQ-05 and the project story:
-'   new allocation criteria must be addable in the future.
-'   Covers equipment and crew (selectEquipment / selectCrew).
-' [SettlementService]
-'   Design Pattern: Adapter
-'   Target: SettlementService (server.control)
-'   Adapter: MockSettlementAdapter (server.boundary, stub)
-'   The target lives in server.control so the controller depends
-'   only on control; the boundary adapter implements it
-'   (boundary -> control dependency, no cycle). The signature uses
-'   only primitives (returns the transaction token; a rejection is
-'   thrown as SettlementRejectedException(reason)), so the boundary
-'   never touches entity classes; EventManagementController stores
-'   the token and the cost breakdown on Event.
-'   Serves project story, implementation note 4:
-'   simulate the National Clearing & Settlement System,
-'   including a rejected payment.
-' [ClientListener]
-'   Design Pattern: Observer
-'   Subjects: the client controllers (ClientController), which
-'   receive server replies and pushes from CrisisSyncClient.
-'   Observers: all screens, through ClientListener.
-'   Serves REQ-17 (live push to status screens) and keeps the
-'   layering of package.puml acyclic (no control -> boundary).
-'   A reservation conflict is answered only to the requesting
-'   client (ReservationResult); broadcast happens only on success.
-' [ReportGenerator]
-'   Design Pattern: Strategy
-'   Context: ReportController
-'   Strategy: ReportGenerator (abstract)
-'   Concrete: SLAReportGenerator, UtilizationReportGenerator
-'   ReportController stays report-agnostic: a new report type =
-'   one ReportGenerator subclass + one ReportType value.
-'   Serves the project story: adding a new report must require
-'   minimal development.
+note top of AllocationStrategy
+  <b>Design Pattern: Strategy</b>
+  Context: ResourceAllocationController
+  Strategy: AllocationStrategy
+  Concrete: ProximityAllocationStrategy
+  Covers equipment and crew (selectEquipment / selectCrew).
+  Serves REQ-05: new allocation criteria can be added
+  without changing the controller.
+end note
+
+note top of ReportGenerator
+  <b>Design Pattern: Strategy</b>
+  Context: ReportController
+  Strategy: ReportGenerator (abstract)
+  Concrete: SLAReportGenerator, UtilizationReportGenerator
+  A new report = one ReportGenerator subclass
+  + one ReportType value (minimal development).
+end note
+
+note top of SettlementService
+  <b>Design Pattern: Adapter</b>
+  Target: SettlementService (server.control)
+  Adapter: MockSettlementAdapter (server.boundary, stub)
+  Simulates the National Clearing & Settlement System,
+  including a rejected payment (SettlementRejectedException).
+  Uses only primitives, so the boundary never touches entities;
+  boundary -> control only, no cycle.
+end note
+
+note top of ClientListener
+  <b>Design Pattern: Observer</b>
+  Subject: the client controllers (ClientController),
+  which receive replies and pushes from CrisisSyncClient.
+  Observers: all client screens, through ClientListener.
+  Serves REQ-17 (live push); no control -> boundary dependency.
+end note
+
+note top of ServerMonitorListener
+  <b>Design Pattern: Observer</b>
+  Subject: CrisisSyncServer (clientConnected / clientDisconnected).
+  Observer: ServerMonitorScreen, through ServerMonitorListener.
+  Keeps server.control independent of server.boundary.
+end note
+
+note top of ClientBroadcaster
+  <b>Design Pattern: Observer (push to all clients)</b>
+  NotificationController broadcasts through ClientBroadcaster,
+  implemented by CrisisSyncServer (sendToAllClients).
+  Broadcast only after a successful change;
+  support never depends on CrisisSyncServer (no cycle).
+end note
+
+' =====================================================================
+' Other notes (comments only)
+' =====================================================================
 ' [Entry points]
 '   ClientApp / ServerApp (JavaFX Application) only load the first
 '   screen (LoginScreen / ServerMonitorScreen); they hold no logic
@@ -892,13 +919,28 @@ ReportGenerator "1" -- "0..*" Report : produces
 '   through CrisisSyncClient -> CrisisSyncServer with Message.
 '   route() picks the server controller by MessageType and
 '   replies to the requesting ConnectionToClient only;
-'   NotificationController broadcasts with sendToAllClients
-'   after a successful change. Server pushes and their client owners:
+'   before routing, authorize() checks the session user (kept in
+'   ConnectionToClient info) with AuthenticationController.isAuthorized
+'   against the role each MessageType needs (e.g. only the dispatcher
+'   closes / cancels events, only the logistics officer manages the
+'   pool, only the administrator searches history); TaskManagementController
+'   additionally checks that a field commander acts on his own task.
+'   LOAD_EVENT_DETAILS (admin history): AdminController.loadEventDetails
+'   returns the Event with its tasks (TaskDAO.findByEvent), the resources
+'   reserved per task (ResourceDAO.findReservationsOfEvent) and the
+'   settlement token; read-only, the timeline comes from loadTimeline.
+'   NotificationController broadcasts through ClientBroadcaster
+'   (support), which CrisisSyncServer implements with sendToAllClients,
+'   only after a successful change; support never depends on
+'   CrisisSyncServer, so there is no package cycle.
+'   Server pushes and their client owners:
 '   TASK_UPDATED -> EventClientController, FieldClientController;
 '   RESOURCE_UPDATED -> ReservationClientController,
 '   ResourcePoolClientController; REPORT_FAILED -> ReportClientController.
-'   Replacement requests go through TaskManagementController, which
-'   delegates to ResourceAllocationController.
+'   Replacement requests send only the faulty equipment id. They go
+'   through TaskManagementController, which delegates to
+'   ResourceAllocationController; it picks the replacement with
+'   AllocationStrategy.selectEquipment (excluding the faulty item).
 '   clientConnected / clientDisconnected
 '   feed ServerMonitorScreen through ServerMonitorListener.
 

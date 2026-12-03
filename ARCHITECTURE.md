@@ -103,6 +103,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | NotificationController                      | control     |
 | AuditLogController                          | control     |
 | ServerMonitorListener (interface)           | control     |
+| ClientBroadcaster (interface)               | control     |
 | **Server (server.dao)**                     |             |
 | DBConnector                                 | control     |
 | UserDAO                                     | control     |
@@ -127,6 +128,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   `user`, `event`, `resource` and `report`, and `server.control` into
   `admin`, `event`, `resource`, `report` and `support`.
 - Server controllers are linked to the entities they manage.
+- `AdminController` reads event history read-only through the DAOs
+  (`EventDAO`, `TaskDAO`, `ResourceDAO`), so `admin` does not depend on
+  `event` (no package cycle).
 - The data access classes (`DBConnector` and the DAOs) are `<<control>>`. They
   belong to the server only, are linked to the controllers that use them and
   to `DBConnector`, and the entities they map appear in their method signatures.
@@ -144,8 +148,15 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   through `CrisisSyncClient` (extends `AbstractClient`). `CrisisSyncServer`
   (extends `AbstractServer`) routes each `Message` by its `MessageType` to one
   server controller and replies only to the requesting `ConnectionToClient`.
-  `NotificationController` broadcasts through `CrisisSyncServer` only after a
-  successful change. The OCSF library classes are drawn grey, with no ECB
+  Before routing, `CrisisSyncServer.authorize()` checks the session user's
+  role for the `MessageType` with `AuthenticationController.isAuthorized`
+  (for example, only the dispatcher closes or cancels events);
+  `TaskManagementController` also checks that a field commander acts only
+  on his own task.
+  `NotificationController` broadcasts only after a successful change, through
+  the `ClientBroadcaster` interface in `support`, which `CrisisSyncServer`
+  implements; so `support` never depends on `CrisisSyncServer` (no cycle).
+  The OCSF library classes are drawn grey, with no ECB
   stereotype, because they are not our code. `ObservableClient` is not drawn:
   the screens already observe the controllers through `ClientListener`.
 - `ClientApp` and `ServerApp` (JavaFX `Application`) are the entry points of the
