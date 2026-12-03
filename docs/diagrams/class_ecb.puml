@@ -19,7 +19,7 @@
 '   - DAO classes are <<control>>. They are linked to the controllers that
 '     use them and to DBConnector; the entities they map appear in their
 '     method signatures.
-'   - Library classes (packages ocsf and javafx) have no ECB stereotype
+'   - Library classes (packages ocsf, javafx and jdbc) have no ECB stereotype
 '     and are grey. ClientApp / ServerApp extend javafx Application.
 '   - OCSF library classes are CrisisSyncClient / CrisisSyncServer extend them (<<control>>).
 '     Client and server exchange only Message objects (common.protocol).
@@ -256,6 +256,16 @@ package "common.entity" {
 ' =====================================================================
 ' ocsf - OCSF library (external, not our code; key operations only)
 ' =====================================================================
+package "jdbc" {
+
+  interface Connection #EEEEEE {
+    + prepareStatement(sql : String) : PreparedStatement
+    + setAutoCommit(autoCommit : boolean) : void
+    + commit() : void
+    + rollback() : void
+  }
+}
+
 package "ocsf" {
 
   abstract class AbstractServer #EEEEEE {
@@ -299,6 +309,7 @@ package "common.protocol" {
     CANCEL_EVENT
     CLOSE_EVENT
     LOAD_EVENT_STATUS
+    LOAD_OPEN_EVENTS
     CREATE_TASK
     UPDATE_PREREQUISITES
     CANCEL_TASK
@@ -312,6 +323,7 @@ package "common.protocol" {
     UPDATE_EQUIPMENT_STATUS
     TRANSFER_EQUIPMENT
     UPDATE_CREW_AVAILABILITY
+    LOAD_RESOURCES
     SAVE_USER
     LOAD_INITIAL_DATA
     SEARCH_EVENTS
@@ -370,6 +382,7 @@ package "client.boundary" {
     + onCloseEventClicked() : void
     + confirmCancellation(taskCount : int) : boolean
     + showOpenTasks(taskNames : List<String>) : void
+    + showOpenEvents(eventNames : List<String>) : void
     + showSettlementRejected(reason : String) : void
     + showMissingEquipmentAlert(taskId : int) : void
   }
@@ -388,6 +401,7 @@ package "client.boundary" {
     + onRequestReplacementClicked() : void
     + showSuccess(message : String) : void
     + showConflict(message : String) : void
+    + showAvailableResources(rows : List<String>) : void
   }
 
   class FieldScreen <<boundary>> {
@@ -401,6 +415,7 @@ package "client.boundary" {
     + onUpdateStatusClicked() : void
     + onTransferClicked() : void
     + onUpdateAvailabilityClicked() : void
+    + showResources(rows : List<String>) : void
   }
 
   class AdminScreen <<boundary>> {
@@ -448,10 +463,11 @@ package "client.control" {
   }
 
   class EventClientController <<control>> {
-    + openEvent(name : String, type : EventType, location : String) : void
+    + openEvent(name : String, type : EventType, location : String, latitude : double, longitude : double) : void
     + cancelEvent(eventId : int) : void
     + closeEvent(eventId : int) : void
     + loadEventStatus(eventId : int) : void
+    + loadOpenEvents() : void
     + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage, prerequisiteIds : List<Integer>) : void
     + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
     + cancelTask(taskId : int, confirmed : boolean) : void
@@ -462,6 +478,7 @@ package "client.control" {
     + requestManualReservation(taskId : int, resourceIds : List<Integer>) : void
     + requestAutoAllocation(taskId : int, criterion : String) : void
     + requestReplacement(taskId : int, faultyEquipmentId : int) : void
+    + loadAvailableResources() : void
     + handleResponse(response : Message) : void
   }
 
@@ -474,6 +491,7 @@ package "client.control" {
   }
 
   class ResourcePoolClientController <<control>> {
+    + loadPool() : void
     + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : void
     + transferEquipment(equipmentId : int, stationId : int) : void
     + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
@@ -481,7 +499,7 @@ package "client.control" {
   }
 
   class AdminClientController <<control>> {
-    + saveUser(username : String, fullName : String, role : UserRole) : void
+    + saveUser(username : String, fullName : String, password : String, role : UserRole) : void
     + loadInitialData(filePath : String) : void
     + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : void
     + loadEventTimeline(eventId : int) : void
@@ -547,9 +565,9 @@ package "server.control" {
     }
 
     class AdminController <<control>> {
-      + saveUser(username : String, fullName : String, role : UserRole) : User
-      + loadInitialData(filePath : String) : int
-      - validateRecords(filePath : String) : boolean
+      + saveUser(username : String, fullName : String, password : String, role : UserRole) : User
+      + loadInitialData(fileContent : String) : int
+      - validateRecords(fileContent : String) : boolean
       + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
       + loadTimeline(eventId : int) : List<AuditLogEntry>
       + loadEventDetails(eventId : int) : Event
@@ -560,10 +578,11 @@ package "server.control" {
   package "event" as server.control.event {
 
     class EventManagementController <<control>> {
-      + openEvent(name : String, type : EventType, location : String, openedBy : User) : Event
+      + openEvent(name : String, type : EventType, location : String, latitude : double, longitude : double, openedBy : User) : Event
       + cancelEvent(eventId : int) : boolean
       + closeEvent(eventId : int) : boolean
       + loadEventStatus(eventId : int) : Event
+      + findOpenEvents(user : User) : List<Event>
       - calculateOperatingCosts(eventId : int) : Map<String, Double>
       - handleSettlementRejection(eventId : int, reason : String) : void
     }
@@ -576,6 +595,7 @@ package "server.control" {
       + requestAutoAllocation(taskId : int, criterion : String, dispatcher : User) : ReservationResult
       + requestReplacement(taskId : int, faultyEquipmentId : int, dispatcher : User) : boolean
       + completeTask(taskId : int, commander : User) : boolean
+      + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean
       + findCurrentTask(crewMember : User) : Task
       + promoteDependentTasks(taskId : int) : void
       + cancelTask(taskId : int) : boolean
@@ -594,7 +614,7 @@ package "server.control" {
     class ResourceAllocationController <<control>> {
       - {static} MAX_ALTERNATIVE_ATTEMPTS : int = 2
       + reserveManually(taskId : int, resourceIds : List<Integer>) : ReservationResult
-      + allocateAutomatically(taskId : int, strategy : AllocationStrategy) : ReservationResult
+      + allocateAutomatically(taskId : int, criterion : String) : ReservationResult
       - selectStrategy(criterion : String) : AllocationStrategy
       + retryWithAlternative(taskId : int, failedResourceId : int, attempt : int) : Resource
       + allocateReplacement(taskId : int, faultyId : int) : boolean
@@ -617,6 +637,7 @@ package "server.control" {
       + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : boolean
       + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean
       + recordShiftStart(crewId : int, ready : boolean) : boolean
+      + findResources(availableOnly : boolean) : List<Resource>
     }
 
   }
@@ -692,6 +713,7 @@ package "server.dao" {
   class EventDAO <<control>> {
     + saveEvent(event : Event) : void
     + findEvent(eventId : int) : Event
+    + findOpen() : List<Event>
     + findEventsWithLastTaskClosedIn(month : YearMonth) : List<Event>
     + search(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
     + saveAuditEntry(entry : AuditLogEntry) : void
@@ -704,6 +726,7 @@ package "server.dao" {
     + findActiveTaskOf(crewMemberId : int) : Task
     + saveTask(task : Task) : void
     + updateTaskState(taskId : int, state : TaskState) : void
+    + updateMissingEquipment(taskId : int, missing : boolean) : void
     + findDependents(taskId : int) : List<Task>
     + savePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
   }
@@ -716,6 +739,7 @@ package "server.dao" {
     + findNearestAvailableCrew(role : CrewRole, latitude : double, longitude : double, excludedIds : List<Integer>) : List<CrewMember>
     + findReservationsIn(month : YearMonth) : List<ResourceReservation>
     + findReservationsOfEvent(eventId : int) : List<ResourceReservation>
+    + findAll() : List<Resource>
     + bulkInsert(resources : List<Resource>) : void
   }
 
@@ -776,6 +800,8 @@ ClientController "1" -- "0..*" ClientListener : notifies
 ' =====================================================================
 AbstractServer "1" o-- "0..*" ConnectionToClient : manages
 AbstractClient <|-- CrisisSyncClient
+CrisisSyncClient "1" -- "0..*" Message : sends
+CrisisSyncServer "1" -- "0..*" Message : receives
 AbstractServer <|-- CrisisSyncServer
 Application <|-- ClientApp
 Application <|-- ServerApp
@@ -815,6 +841,7 @@ AllocationStrategy <|-- ProximityAllocationStrategy
 EventManagementController "1" -- "1" SettlementService : settles via
 ResourceAllocationController "1" -- "1" NotificationController : notifies
 TaskManagementController "1" -- "1" ResourceAllocationController : delegates resource handling to
+TaskManagementController "1" -- "1" ResourcePoolController : reports malfunctions via
 TaskManagementController "1" -- "1" NotificationController : notifies
 EventManagementController "1" -- "1" TaskManagementController : reads and cancels tasks via
 EventManagementController "1" -- "1" NotificationController : notifies
@@ -851,6 +878,7 @@ ReportController "1" -- "1" ReportDAO : stores
 SLAReportGenerator "1" -- "1" EventDAO : reads
 UtilizationReportGenerator "1" -- "1" ResourceDAO : reads
 
+DBConnector "1" -- "0..*" Connection : opens
 UserDAO "0..*" -- "1" DBConnector : connects via
 EventDAO "0..*" -- "1" DBConnector : connects via
 TaskDAO "0..*" -- "1" DBConnector : connects via
@@ -960,6 +988,19 @@ end note
 '   returns the Event with its tasks (TaskDAO.findByEvent), the resources
 '   reserved per task (ResourceDAO.findReservationsOfEvent) and the
 '   settlement token; read-only, the timeline comes from loadTimeline.
+'   LOAD_OPEN_EVENTS: EventManagementController.findOpenEvents(user)
+'   returns all open events for the dispatcher and only the events with
+'   one of his tasks for a field commander.
+'   REPORT_MALFUNCTION goes to TaskManagementController: it marks the
+'   commander's current task (TaskDAO.updateMissingEquipment), asks
+'   ResourcePoolController to mark the equipment faulty and pushes
+'   TASK_UPDATED, so the dispatcher sees showMissingEquipmentAlert.
+'   LOAD_RESOURCES: ResourcePoolController.findResources(availableOnly)
+'   (ResourceDAO.findAll); the logistics officer loads the whole pool,
+'   the dispatcher only available resources for a reservation. Later
+'   changes arrive as RESOURCE_UPDATED pushes.
+'   LOAD_INITIAL_DATA: AdminClientController reads the local file and
+'   sends its content; the server never reads client paths.
 '   NotificationController broadcasts through ClientBroadcaster
 '   (support), which CrisisSyncServer implements with sendToAllClients,
 '   only after a successful change; support never depends on

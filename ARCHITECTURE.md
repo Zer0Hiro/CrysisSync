@@ -117,6 +117,8 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | AbstractClient (abstract)                   | library     |
 | AbstractServer (abstract)                   | library     |
 | ConnectionToClient                          | library     |
+| **External library (jdbc)**                 |             |
+| Connection (interface)                      | library     |
 | **External library (javafx)**               |             |
 | Application (abstract)                      | library     |
 
