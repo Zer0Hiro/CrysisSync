@@ -19,8 +19,9 @@
 '   - DAO classes are <<control>>. They are linked to the controllers that
 '     use them and to DBConnector; the entities they map appear in their
 '     method signatures.
-'   - OCSF library classes (package ocsf) have no ECB stereotype and are
-'     grey. CrisisSyncClient / CrisisSyncServer extend them (<<control>>).
+'   - Library classes (packages ocsf and javafx) have no ECB stereotype
+'     and are grey. ClientApp / ServerApp extend javafx Application.
+'   - OCSF library classes are CrisisSyncClient / CrisisSyncServer extend them (<<control>>).
 '     Client and server exchange only Message objects (common.protocol).
 ' =====================================================================
 
@@ -333,9 +334,25 @@ package "common.protocol" {
 }
 
 ' =====================================================================
+' javafx - UI library (only the entry point; widgets depend on the
+' implementation and are not drawn)
+' =====================================================================
+package "javafx" {
+
+  abstract class Application #EEEEEE {
+    + {abstract} start(stage : Stage) : void
+    + {static} launch(args : String[]) : void
+  }
+}
+
+' =====================================================================
 ' client.boundary - JavaFX screens (one per actor / area)
 ' =====================================================================
 package "client.boundary" {
+
+  class ClientApp <<boundary>> {
+    + start(stage : Stage) : void
+  }
 
   class LoginScreen <<boundary>> {
     + onLoginClicked() : void
@@ -483,6 +500,10 @@ package "client.control" {
 ' server.boundary - server UI, scheduler, external settlement system
 ' =====================================================================
 package "server.boundary" {
+
+  class ServerApp <<boundary>> {
+    + start(stage : Stage) : void
+  }
 
   class ServerMonitorScreen <<boundary>> {
     + updateClientStatus(host : String, ip : String, status : String) : void
@@ -756,6 +777,8 @@ ClientController "1" -- "0..*" ClientListener : notifies
 AbstractServer "1" o-- "0..*" ConnectionToClient : manages
 AbstractClient <|-- CrisisSyncClient
 AbstractServer <|-- CrisisSyncServer
+Application <|-- ClientApp
+Application <|-- ServerApp
 ClientBroadcaster <|-- CrisisSyncServer
 
 ClientController <|-- LoginClientController
@@ -912,13 +935,16 @@ note top of CrisisSyncServer
   client-server traffic is encrypted.
 end note
 
+note top of Application
+  <b>Entry points (JavaFX)</b>
+  ClientApp opens LoginScreen; ServerApp starts
+  CrisisSyncServer and opens ServerMonitorScreen.
+  They hold no business logic.
+end note
+
 ' =====================================================================
 ' Other notes (comments only)
 ' =====================================================================
-' [Entry points]
-'   ClientApp / ServerApp (JavaFX Application) only load the first
-'   screen (LoginScreen / ServerMonitorScreen); they hold no logic
-'   and are not drawn.
 ' [CrisisSyncServer]
 '   OCSF: client controllers reach server controllers only
 '   through CrisisSyncClient -> CrisisSyncServer with Message.

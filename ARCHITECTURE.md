@@ -29,6 +29,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | Class                                       | Stereotype  |
 |---------------------------------------------|-------------|
 | **Client (client.boundary)**                |             |
+| ClientApp                                   | boundary    |
 | LoginScreen                                 | boundary    |
 | EventStatusScreen                           | boundary    |
 | EventEditorScreen                           | boundary    |
@@ -77,6 +78,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | MessageType                                 | enumeration |
 | Message                                     | entity      |
 | **Server (server.boundary)**                |             |
+| ServerApp                                   | boundary    |
 | ServerMonitorScreen                         | boundary    |
 | MonthlyReportScheduler                      | boundary    |
 | MockSettlementAdapter                       | boundary    |
@@ -115,6 +117,8 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | AbstractClient (abstract)                   | library     |
 | AbstractServer (abstract)                   | library     |
 | ConnectionToClient                          | library     |
+| **External library (javafx)**               |             |
+| Application (abstract)                      | library     |
 
 ### 2.3 Communication Rules
 
@@ -162,9 +166,11 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 - All client-server traffic is encrypted with TLS 1.3 (REQ-20):
   `CrisisSyncClient` and `CrisisSyncServer` open their OCSF sockets as TLS
   sockets (`javax.net.ssl`). A note on `CrisisSyncServer` shows this.
-- `ClientApp` and `ServerApp` (JavaFX `Application`) are the entry points of the
-  two programs and only open the first screen (`LoginScreen` and
-  `ServerMonitorScreen`); they hold no logic and are not drawn in the class diagram.
+- `ClientApp` and `ServerApp` extend the JavaFX `Application` class and are the
+  entry points of the two programs: `ClientApp` opens `LoginScreen`, and
+  `ServerApp` starts `CrisisSyncServer` and opens `ServerMonitorScreen`. They
+  hold no business logic. Only `Application` is drawn from JavaFX (grey, no
+  stereotype, like OCSF); widgets and loaders depend on the implementation.
 
 ### 2.4 Request Flow
 
