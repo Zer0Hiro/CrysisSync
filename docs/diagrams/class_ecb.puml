@@ -61,7 +61,6 @@ package "common.entity" {
       - passwordHash : String
       - fullName : String
       - role : UserRole
-      - active : boolean
       + hasRole(role : UserRole) : boolean
     }
 
@@ -528,7 +527,6 @@ package "server.control" {
 
     class AdminController <<control>> {
       + saveUser(username : String, fullName : String, role : UserRole) : User
-      + deactivateUser(userId : int) : boolean
       + loadInitialData(filePath : String) : int
       - validateRecords(filePath : String) : boolean
       + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : List<Event>
@@ -905,6 +903,13 @@ note top of ClientBroadcaster
   implemented by CrisisSyncServer (sendToAllClients).
   Broadcast only after a successful change;
   support never depends on CrisisSyncServer (no cycle).
+end note
+
+note top of CrisisSyncServer
+  <b>Security: TLS 1.3 (REQ-20)</b>
+  CrisisSyncClient and CrisisSyncServer open their OCSF
+  sockets as TLS 1.3 sockets (javax.net.ssl), so all
+  client-server traffic is encrypted.
 end note
 
 ' =====================================================================
