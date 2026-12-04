@@ -212,7 +212,14 @@ Source: [`class_ecb.puml`](docs/diagrams/class_ecb.puml); model: `G11_Assignment
 ### 3.3 Sequence Diagrams
 
 <!-- ![Reserve Resource Package](docs/diagrams/sequence_reserve.png) -->
-<!-- ![SLA Report](docs/diagrams/sequence_sla_report.png) -->
+#### Sequence Diagram 2: Produce & View SLA Reports
+
+[![SLA Report Sequence Diagram](docs/diagrams/sequence_sla_report.png)](docs/diagrams/sequence_sla_report.png)
+
+*Three flows in one `alt`: automatic month-end generation (with the DB / server
+failure, alert and retry loop), on-demand generation for a chosen past month, and
+viewing stored reports for different months. Click to open at full size.
+Source: [`sequence_sla_report.puml`](docs/diagrams/sequence_sla_report.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.4 Package Diagram
 
