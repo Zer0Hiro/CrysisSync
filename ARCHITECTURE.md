@@ -200,7 +200,7 @@ resource package manually.
 
 ### 3.3 Sequence Diagrams
 
-<!-- ![Reserve Resource Package](docs/diagrams/sequence_reserve.png) -->
+![Reserve Resource Package](docs/diagrams/sequence_reserve.png)
 <!-- ![SLA Report](docs/diagrams/sequence_sla_report.png) -->
 
 ### 3.4 Package Diagram
