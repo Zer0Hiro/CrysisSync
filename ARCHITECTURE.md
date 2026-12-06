@@ -162,6 +162,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   `NotificationController` broadcasts only after a successful change, through
   the `ClientBroadcaster` interface in `support`, which `CrisisSyncServer`
   implements; so `support` never depends on `CrisisSyncServer` (no cycle).
+  Admin-only alerts (`REPORT_FAILED`) use `ClientBroadcaster.sendToRole`, which
+  sends only to connections whose session user is a System Administrator
+  (REQ-30, TEST-06).
   The OCSF library classes are drawn grey, with no ECB
   stereotype, because they are not our code. `ObservableClient` is not drawn:
   the screens already observe the controllers through `ClientListener`.
@@ -247,7 +250,7 @@ Other patterns in the model, each with its own note in the diagram:
 | Adapter  | `SettlementService`, `MockSettlementAdapter`                         | Simulates the national clearing and settlement system, including a rejected payment. |
 | Observer | `ClientListener` and the client screens                              | Live updates to the status screens (REQ-17) with no control-to-boundary dependency. |
 | Observer | `ServerMonitorListener`, `ServerMonitorScreen`                       | The server screen shows connected clients without the server depending on it. |
-| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to all clients without depending on the OCSF server. |
+| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to the subscribed clients (all clients, or one role with `sendToRole`) without depending on the OCSF server. |
 
 ## 5. Race Condition Prevention
 

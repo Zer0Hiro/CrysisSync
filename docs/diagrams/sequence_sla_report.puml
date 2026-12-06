@@ -110,14 +110,17 @@ alt end of calendar month (REQ-21)
     eventDAO --> slaGen -- : SQLException
     slaGen --> reportController -- : generation failed
     reportController -> notifier ++ : notifyReportFailure(month, reason)
-    notifier -> server ++ : broadcast(msg)
+    notifier -> server ++ : sendToRole(msg, role)
     note right of notifier
       Through the ClientBroadcaster
-      interface (Observer);
-      msg type = REPORT_FAILED
+      interface (Observer); msg type =
+      REPORT_FAILED, role = SYSTEM_ADMINISTRATOR
     end note
-    server -> server : sendToAllClients(msg)
-    server ->> client ++ : handleMessageFromServer(msg)
+    loop for each connection whose session user has the role
+      server -> conn ++ : sendToClient(msg)
+      conn ->> client ++ : handleMessageFromServer(msg)
+      deactivate conn
+    end
     server --> notifier --
     notifier --> reportController --
     reportController --> scheduler
