@@ -13,6 +13,11 @@
 '     on the way up, handleMessageFromServer on the way down.
 '   - Concurrency: pessimistic locking in ResourceDAO.reservePackage
 '     (SELECT ... FOR UPDATE inside one JDBC transaction).
+'   - A task changes state in the Task entity (activate / complete / cancel)
+'     and TaskDAO.saveTask(task) stores the entity. The controller never
+'     passes a raw state to the DAO.
+'   - Dependent tasks are read from the task itself (its "dependents"
+'     association), so there is no DAO lookup in (d).
 '   - Size: void calls have no return arrow. The full push path to the
 '     clients (broadcast -> sendToAllClients -> handleMessageFromServer
 '     -> handleResponse -> onServerResponse) is drawn once, in (a); later
@@ -34,12 +39,12 @@ skinparam responseMessageBelowArrow true
 title CrisisSync - Sequence 1: Reserve Resource Package (incl. Race Condition)
 
 actor "dispatcher : Dispatcher" as dispatcher
-actor "commander : Field Commander" as commander
 boundary "resScreen : ReservationScreen" as resScreen
-boundary "statusScreen : EventStatusScreen" as statusScreen
-boundary "fieldScreen : FieldScreen" as fieldScreen
 control "resCtrl : ReservationClientController" as resCtrl
+boundary "statusScreen : EventStatusScreen" as statusScreen
 control "eventCtrl : EventClientController" as eventCtrl
+actor "commander : Field Commander" as commander
+boundary "fieldScreen : FieldScreen" as fieldScreen
 control "fieldCtrl : FieldClientController" as fieldCtrl
 control "client : CrisisSyncClient" as client
 control "clientB : CrisisSyncClient" as clientB
@@ -51,9 +56,10 @@ control "audit : AuditLogController" as audit
 control "taskDAO : TaskDAO" as taskDAO
 control "resDAO : ResourceDAO" as resDAO
 entity "task : Task" as task
+entity "dependent : Task" as dependent
 entity "result : ReservationResult" as result
 
-alt (a) the dispatcher reserves the package of a Ready task
+alt (a) reservation succeeds
 
   dispatcher -> resScreen ++ : onConfirmReservation()
   resScreen -> resCtrl ++ : requestManualReservation(taskId, resourceIds)
@@ -62,7 +68,6 @@ alt (a) the dispatcher reserves the package of a Ready task
   deactivate client
   deactivate resCtrl
   server -> server : authorize(request, connection)
-  server -> server : route(request, connection)
   server -> taskMgr ++ : requestReservation(taskId, resourceIds, dispatcher)
   taskMgr -> taskDAO : findTask(taskId)
   taskDAO --> taskMgr : task
@@ -76,7 +81,7 @@ alt (a) the dispatcher reserves the package of a Ready task
     insert reservations, commit()
   end note
   return true
-  loop for each reserved resource
+  loop each resource
     allocCtrl -> notifier : broadcastResourceUpdate(resource)
   end
   create result
@@ -84,7 +89,7 @@ alt (a) the dispatcher reserves the package of a Ready task
   allocCtrl --> taskMgr : result (success = true)
   deactivate allocCtrl
   taskMgr -> task : activate()
-  taskMgr -> taskDAO : updateTaskState(taskId, ACTIVE)
+  taskMgr -> taskDAO : saveTask(task)
   taskMgr -> audit : record(dispatcher, eventId, "RESERVED", details)
   taskMgr -> notifier ++ : broadcastTaskUpdate(task)
   notifier -> server : broadcast(msg)
@@ -106,9 +111,9 @@ alt (a) the dispatcher reserves the package of a Ready task
   resScreen -> resScreen : showSuccess(message)
   deactivate resScreen
 
-else (b) race condition: two dispatchers reserve the same resource at the same moment
+else (b) race condition: two dispatchers, same resource
 
-  par Dispatcher A (request sent as in (a))
+  par Dispatcher A (as in (a))
     client -> server ++ : handleMessageFromClient(request, connection)
   else Dispatcher B
     clientB -> server ++ : handleMessageFromClient(requestB, connectionB)
@@ -147,7 +152,7 @@ else (b) race condition: two dispatchers reserve the same resource at the same m
   resScreen -> resScreen : showConflict(message)
   deactivate resScreen
 
-else (c) the dispatcher cancels the task
+else (c) task cancelled
 
   dispatcher -> statusScreen ++ : onCancelTaskClicked()
   statusScreen -> eventCtrl ++ : cancelTask(taskId, false)
@@ -164,16 +169,16 @@ else (c) the dispatcher cancels the task
   deactivate eventCtrl
   deactivate client
   statusScreen -> statusScreen : confirmCancellation(taskCount)
-  opt the dispatcher confirms
+  opt confirmed
     statusScreen -> eventCtrl ++ : cancelTask(taskId, true)
     eventCtrl -> client ++ : send(request)
     client -> server ++ : handleMessageFromClient(request, connection)
     deactivate client
     deactivate eventCtrl
     server -> taskMgr ++ : cancelTask(taskId)
-    loop for the task and each non-final dependent task
+    loop task and dependents
       taskMgr -> task : cancel()
-      taskMgr -> taskDAO : updateTaskState(taskId, CANCELLED)
+      taskMgr -> taskDAO : saveTask(task)
       taskMgr -> allocCtrl : releaseResources(taskId)
       taskMgr -> audit : record(dispatcher, eventId, "TASK_CANCELLED", details)
       taskMgr -> notifier : broadcastTaskUpdate(task)
@@ -189,7 +194,7 @@ else (c) the dispatcher cancels the task
   end
   deactivate statusScreen
 
-else (d) the field commander reports task completion
+else (d) task completed, resources released
 
   commander -> fieldScreen ++ : onReportCompletionClicked()
   fieldScreen -> fieldCtrl ++ : reportTaskCompletion(taskId)
@@ -203,25 +208,23 @@ else (d) the field commander reports task completion
     only an Active task (REQ-09).
   end note
   taskMgr -> task : complete()
-  taskMgr -> taskDAO : updateTaskState(taskId, COMPLETED)
+  taskMgr -> taskDAO : saveTask(task)
   taskMgr -> allocCtrl ++ : releaseResources(taskId)
   allocCtrl -> resDAO : releaseByTask(taskId)
   note right of resDAO
     Back to AVAILABLE; an OUT_OF_SERVICE
     item stays out of service (REQ-11).
   end note
-  loop for each released resource
+  loop each resource
     allocCtrl -> notifier : broadcastResourceUpdate(resource)
   end
   deactivate allocCtrl
   taskMgr -> taskMgr ++ : promoteDependentTasks(taskId)
-  taskMgr -> taskDAO : findDependents(taskId)
-  taskDAO --> taskMgr : dependents
-  loop for each dependent task
-    taskMgr -> task : arePrerequisitesCompleted()
-    task --> taskMgr : allDone
-    opt allDone
-      taskMgr -> taskDAO : updateTaskState(dependentId, READY)
+  loop each dependent
+    taskMgr -> dependent : arePrerequisitesCompleted()
+    dependent --> taskMgr : allDone
+    opt allDone, dependent READY
+      taskMgr -> taskDAO : saveTask(dependent)
     end
   end
   deactivate taskMgr
