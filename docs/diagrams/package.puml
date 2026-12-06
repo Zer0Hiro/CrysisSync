@@ -102,4 +102,12 @@ note as N2
   ServerMonitorListener (no control -> boundary)
 end note
 N2 .. server.control.support
+note as N3
+  CrisisSyncServer (OCSF) sits in the server.control root,
+  outside the sub-packages. It routes each request to the
+  admin, event, resource and report controllers and implements
+  ClientBroadcaster (support). Only the entry point ServerApp
+  starts it; no other package depends on it (no cycle).
+end note
+N3 .. server.control
 @enduml
