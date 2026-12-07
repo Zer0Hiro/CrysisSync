@@ -212,7 +212,10 @@ Source: [`class_ecb.puml`](docs/diagrams/class_ecb.puml); model: `G11_Assignment
 
 ### 3.3 Sequence Diagrams
 
-![Reserve Resource Package](docs/diagrams/sequence_reserve.png)
+[![Reserve Resource Package](docs/diagrams/sequence_reserve.png)](docs/diagrams/sequence_reserve.png)
+
+*The diagram is large: click it to open it at full size.
+Source: [`sequence_reserve.puml`](docs/diagrams/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
 <!-- ![SLA Report](docs/diagrams/sequence_sla_report.png) -->
 
 ### 3.4 Package Diagram

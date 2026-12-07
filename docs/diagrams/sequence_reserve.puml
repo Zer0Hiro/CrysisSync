@@ -6,7 +6,10 @@
 '
 ' Rules applied:
 '   - ECB icons; every header is objectName : classType from class_ecb.puml.
-'   - Every call matches a method name and parameters in class_ecb.puml.
+'   - Every call matches a method name and parameters in class_ecb.puml
+'     (same name, same parameter names, same order). Actor lifelines are the
+'     human actors of the use case diagram; their accounts are the User entity.
+'     What a parameter stands for in a scenario is shown in a note.
 '   - Boundary -> control only. Control reaches a screen only through
 '     ClientListener.onServerResponse (Observer).
 '   - Client and server talk only through OCSF: send / handleMessageFromClient
@@ -22,8 +25,9 @@
 '     clients (broadcast -> sendToAllClients -> handleMessageFromServer
 '     -> handleResponse -> onServerResponse) is drawn once, in (a); later
 '     broadcastTaskUpdate / broadcastResourceUpdate calls push the same way.
-'   - client is the requesting user's CrisisSyncClient (the dispatcher's
+'   - clientA is the requesting user's CrisisSyncClient (the dispatcher's
 '     in (a)-(c), the field commander's in (d)); clientB is Dispatcher B's.
+'     The parameter client of handleMessageFromClient is the ConnectionToClient.
 '
 ' Scenarios (one alt, four operands):
 '   (a) successful reservation + live broadcast (sendToAllClients)
@@ -46,7 +50,7 @@ control "eventCtrl : EventClientController" as eventCtrl
 actor "commander : Field Commander" as commander
 boundary "fieldScreen : FieldScreen" as fieldScreen
 control "fieldCtrl : FieldClientController" as fieldCtrl
-control "client : CrisisSyncClient" as client
+control "clientA : CrisisSyncClient" as clientA
 control "clientB : CrisisSyncClient" as clientB
 control "server : CrisisSyncServer" as server
 control "taskMgr : TaskManagementController" as taskMgr
@@ -63,11 +67,11 @@ alt (a) reservation succeeds
 
   dispatcher -> resScreen ++ : onConfirmReservation()
   resScreen -> resCtrl ++ : requestManualReservation(taskId, resourceIds)
-  resCtrl -> client ++ : send(request)
-  client -> server ++ : handleMessageFromClient(request, connection)
-  deactivate client
+  resCtrl -> clientA ++ : send(request)
+  clientA -> server ++ : handleMessageFromClient(msg, client)
+  deactivate clientA
   deactivate resCtrl
-  server -> server : authorize(request, connection)
+  server -> server : authorize(request, client)
   server -> taskMgr ++ : requestReservation(taskId, resourceIds, dispatcher)
   taskMgr -> taskDAO : findTask(taskId)
   taskDAO --> taskMgr : task
@@ -90,41 +94,43 @@ alt (a) reservation succeeds
   deactivate allocCtrl
   taskMgr -> task : activate()
   taskMgr -> taskDAO : saveTask(task)
-  taskMgr -> audit : record(dispatcher, eventId, "RESERVED", details)
+  taskMgr -> audit : record(user, eventId, action, details)
+  note right of audit : action = RESERVED
   taskMgr -> notifier ++ : broadcastTaskUpdate(task)
   notifier -> server : broadcast(msg)
   server -> server : sendToAllClients(msg)
-  server -> client ++ : handleMessageFromServer(msg)
+  server -> clientA ++ : handleMessageFromServer(msg)
   deactivate notifier
-  client -> eventCtrl ++ : handleResponse(msg)
-  eventCtrl -> statusScreen : onServerResponse(msg)
+  clientA -> eventCtrl ++ : handleResponse(response)
+  eventCtrl -> statusScreen : onServerResponse(response)
   deactivate eventCtrl
-  deactivate client
+  deactivate clientA
   taskMgr --> server : result
   deactivate taskMgr
-  server -> client ++ : handleMessageFromServer(reply)
+  server -> clientA ++ : handleMessageFromServer(msg)
   deactivate server
-  client -> resCtrl ++ : handleResponse(reply)
-  resCtrl -> resScreen : onServerResponse(result)
+  clientA -> resCtrl ++ : handleResponse(response)
+  resCtrl -> resScreen : onServerResponse(response)
   deactivate resCtrl
-  deactivate client
+  deactivate clientA
   resScreen -> resScreen : showSuccess(message)
   deactivate resScreen
 
 else (b) race condition: two dispatchers, same resource
 
   par Dispatcher A (as in (a))
-    client -> server ++ : handleMessageFromClient(request, connection)
+    clientA -> server ++ : handleMessageFromClient(msg, client)
   else Dispatcher B
-    clientB -> server ++ : handleMessageFromClient(requestB, connectionB)
+    clientB -> server ++ : handleMessageFromClient(msg, client)
   end
   note over clientB, server
-    Both requests include resource 101 (AVAILABLE).
+    Both requests (for different tasks) include resource 101
+    (AVAILABLE). The first call below is B's, the second is A's.
     OCSF runs each connection on its own thread.
   end note
-  server -> taskMgr ++ : requestReservation(otherTaskId, resourceIds, dispatcherB)
-  taskMgr -> allocCtrl ++ : reserveManually(otherTaskId, resourceIds)
-  allocCtrl -> resDAO ++ : reservePackage(otherTaskId, resourceIds)
+  server -> taskMgr ++ : requestReservation(taskId, resourceIds, dispatcher)
+  taskMgr -> allocCtrl ++ : reserveManually(taskId, resourceIds)
+  allocCtrl -> resDAO ++ : reservePackage(taskId, resourceIds)
   return true
   deactivate allocCtrl
   deactivate taskMgr
@@ -140,57 +146,60 @@ else (b) race condition: two dispatchers, same resource
   return false
   allocCtrl --> taskMgr : result (success = false, conflictingResourceId)
   deactivate allocCtrl
-  taskMgr -> audit : record(dispatcher, eventId, "RESERVATION_CONFLICT", details)
+  taskMgr -> audit : record(user, eventId, action, details)
+  note right of audit : action = RESERVATION_CONFLICT
   taskMgr --> server : result
   deactivate taskMgr
-  server -> client ++ : handleMessageFromServer(reply)
+  server -> clientA ++ : handleMessageFromServer(msg)
   deactivate server
-  client -> resCtrl ++ : handleResponse(reply)
-  resCtrl -> resScreen ++ : onServerResponse(result)
+  clientA -> resCtrl ++ : handleResponse(response)
+  resCtrl -> resScreen ++ : onServerResponse(response)
   deactivate resCtrl
-  deactivate client
+  deactivate clientA
   resScreen -> resScreen : showConflict(message)
   deactivate resScreen
 
 else (c) task cancelled
 
   dispatcher -> statusScreen ++ : onCancelTaskClicked()
-  statusScreen -> eventCtrl ++ : cancelTask(taskId, false)
-  eventCtrl -> client ++ : send(request)
-  client -> server ++ : handleMessageFromClient(request, connection)
-  deactivate client
+  statusScreen -> eventCtrl ++ : cancelTask(taskId, confirmed)
+  note right of eventCtrl : confirmed = false: only list the dependents
+  eventCtrl -> clientA ++ : send(request)
+  clientA -> server ++ : handleMessageFromClient(msg, client)
+  deactivate clientA
   deactivate eventCtrl
   server -> taskMgr ++ : findNonFinalDependents(taskId)
   return dependents
-  server -> client ++ : handleMessageFromServer(reply)
+  server -> clientA ++ : handleMessageFromServer(msg)
   deactivate server
-  client -> eventCtrl ++ : handleResponse(reply)
-  eventCtrl -> statusScreen : onServerResponse(dependents)
+  clientA -> eventCtrl ++ : handleResponse(response)
+  eventCtrl -> statusScreen : onServerResponse(response)
   deactivate eventCtrl
-  deactivate client
+  deactivate clientA
   statusScreen -> statusScreen : confirmCancellation(taskCount)
   opt confirmed
-    statusScreen -> eventCtrl ++ : cancelTask(taskId, true)
-    eventCtrl -> client ++ : send(request)
-    client -> server ++ : handleMessageFromClient(request, connection)
-    deactivate client
+    statusScreen -> eventCtrl ++ : cancelTask(taskId, confirmed)
+    eventCtrl -> clientA ++ : send(request)
+    clientA -> server ++ : handleMessageFromClient(msg, client)
+    deactivate clientA
     deactivate eventCtrl
     server -> taskMgr ++ : cancelTask(taskId)
     loop task and dependents
       taskMgr -> task : cancel()
       taskMgr -> taskDAO : saveTask(task)
       taskMgr -> allocCtrl : releaseResources(taskId)
-      taskMgr -> audit : record(dispatcher, eventId, "TASK_CANCELLED", details)
+      taskMgr -> audit : record(user, eventId, action, details)
+  note right of audit : action = TASK_CANCELLED
       taskMgr -> notifier : broadcastTaskUpdate(task)
     end
     taskMgr --> server : true
     deactivate taskMgr
-    server -> client ++ : handleMessageFromServer(reply)
+    server -> clientA ++ : handleMessageFromServer(msg)
     deactivate server
-    client -> eventCtrl ++ : handleResponse(reply)
-    eventCtrl -> statusScreen : onServerResponse(reply)
+    clientA -> eventCtrl ++ : handleResponse(response)
+    eventCtrl -> statusScreen : onServerResponse(response)
     deactivate eventCtrl
-    deactivate client
+    deactivate clientA
   end
   deactivate statusScreen
 
@@ -198,9 +207,9 @@ else (d) task completed, resources released
 
   commander -> fieldScreen ++ : onReportCompletionClicked()
   fieldScreen -> fieldCtrl ++ : reportTaskCompletion(taskId)
-  fieldCtrl -> client ++ : send(request)
-  client -> server ++ : handleMessageFromClient(request, connection)
-  deactivate client
+  fieldCtrl -> clientA ++ : send(request)
+  clientA -> server ++ : handleMessageFromClient(msg, client)
+  deactivate clientA
   deactivate fieldCtrl
   server -> taskMgr ++ : completeTask(taskId, commander)
   note right of taskMgr
@@ -224,20 +233,23 @@ else (d) task completed, resources released
     taskMgr -> dependent : arePrerequisitesCompleted()
     dependent --> taskMgr : allDone
     opt allDone, dependent READY
-      taskMgr -> taskDAO : saveTask(dependent)
+      taskMgr -> taskDAO : saveTask(task)
+      note right of taskDAO : task = dependent (both calls)
+      taskMgr -> notifier : broadcastTaskUpdate(task)
     end
   end
   deactivate taskMgr
-  taskMgr -> audit : record(commander, eventId, "TASK_COMPLETED", details)
+  taskMgr -> audit : record(user, eventId, action, details)
+  note right of audit : action = TASK_COMPLETED
   taskMgr -> notifier : broadcastTaskUpdate(task)
   taskMgr --> server : true
   deactivate taskMgr
-  server -> client ++ : handleMessageFromServer(reply)
+  server -> clientA ++ : handleMessageFromServer(msg)
   deactivate server
-  client -> fieldCtrl ++ : handleResponse(reply)
-  fieldCtrl -> fieldScreen : onServerResponse(reply)
+  clientA -> fieldCtrl ++ : handleResponse(response)
+  fieldCtrl -> fieldScreen : onServerResponse(response)
   deactivate fieldCtrl
-  deactivate client
+  deactivate clientA
   deactivate fieldScreen
 
 end
