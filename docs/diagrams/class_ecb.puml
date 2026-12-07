@@ -553,6 +553,7 @@ package "server.control" {
     # serverStarted() : void
     # serverStopped() : void
     + broadcast(msg : Message) : void
+    + sendToRole(msg : Message, role : UserRole) : void
     - route(request : Message, client : ConnectionToClient) : void
     - authorize(request : Message, client : ConnectionToClient) : boolean
   }
@@ -687,6 +688,7 @@ package "server.control" {
 
     interface ClientBroadcaster <<control>> {
       + broadcast(msg : Message) : void
+      + sendToRole(msg : Message, role : UserRole) : void
     }
 
   }
@@ -948,10 +950,11 @@ note top of ServerMonitorListener
 end note
 
 note top of ClientBroadcaster
-  <b>Design Pattern: Observer (push to all clients)</b>
-  NotificationController broadcasts through ClientBroadcaster,
-  implemented by CrisisSyncServer (sendToAllClients).
-  Broadcast only after a successful change;
+  <b>Design Pattern: Observer (push to subscribed clients)</b>
+  NotificationController pushes through ClientBroadcaster,
+  implemented by CrisisSyncServer: broadcast (sendToAllClients)
+  for TASK_UPDATED / RESOURCE_UPDATED after a successful change;
+  sendToRole for admin-only alerts (REPORT_FAILED, REQ-30).
   support never depends on CrisisSyncServer (no cycle).
 end note
 
@@ -1004,6 +1007,9 @@ end note
 '   (support), which CrisisSyncServer implements with sendToAllClients,
 '   only after a successful change; support never depends on
 '   CrisisSyncServer, so there is no package cycle.
+'   sendToRole(msg, role) sends only to the connections whose session
+'   user (ConnectionToClient info) has that role: REPORT_FAILED goes to
+'   System Administrators only (REQ-30, TEST-06).
 '   Server pushes and their client owners:
 '   TASK_UPDATED -> EventClientController, FieldClientController;
 '   RESOURCE_UPDATED -> ReservationClientController,

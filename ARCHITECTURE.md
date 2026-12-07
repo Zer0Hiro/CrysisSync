@@ -163,6 +163,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   `NotificationController` broadcasts only after a successful change, through
   the `ClientBroadcaster` interface in `support`, which `CrisisSyncServer`
   implements; so `support` never depends on `CrisisSyncServer` (no cycle).
+  Admin-only alerts (`REPORT_FAILED`) use `ClientBroadcaster.sendToRole`, which
+  sends only to connections whose session user is a System Administrator
+  (REQ-30, TEST-06).
   The OCSF library classes are drawn grey, with no ECB
   stereotype, because they are not our code. `ObservableClient` is not drawn:
   the screens already observe the controllers through `ClientListener`.
@@ -212,11 +215,21 @@ Source: [`class_ecb.puml`](docs/diagrams/class_ecb.puml); model: `G11_Assignment
 
 ### 3.3 Sequence Diagrams
 
+#### Sequence Diagram 1: Reserve Resource Package
+
 [![Reserve Resource Package](docs/diagrams/sequence_reserve.png)](docs/diagrams/sequence_reserve.png)
 
 *The diagram is large: click it to open it at full size.
 Source: [`sequence_reserve.puml`](docs/diagrams/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
-<!-- ![SLA Report](docs/diagrams/sequence_sla_report.png) -->
+
+#### Sequence Diagram 2: Produce & View SLA Reports
+
+[![SLA Report Sequence Diagram](docs/diagrams/sequence_sla_report.png)](docs/diagrams/sequence_sla_report.png)
+
+*Three flows in one `alt`: automatic month-end generation (with the DB / server
+failure, alert and retry loop), on-demand generation for a chosen past month, and
+viewing stored reports for different months. Click to open at full size.
+Source: [`sequence_sla_report.puml`](docs/diagrams/sequence_sla_report.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.4 Package Diagram
 
@@ -244,7 +257,7 @@ Other patterns in the model, each with its own note in the diagram:
 | Adapter  | `SettlementService`, `MockSettlementAdapter`                         | Simulates the national clearing and settlement system, including a rejected payment. |
 | Observer | `ClientListener` and the client screens                              | Live updates to the status screens (REQ-17) with no control-to-boundary dependency. |
 | Observer | `ServerMonitorListener`, `ServerMonitorScreen`                       | The server screen shows connected clients without the server depending on it. |
-| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to all clients without depending on the OCSF server. |
+| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to the subscribed clients (all clients, or one role with `sendToRole`) without depending on the OCSF server. |
 
 ## 5. Race Condition Prevention
 

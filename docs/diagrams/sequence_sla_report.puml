@@ -1,0 +1,274 @@
+@startuml
+' =====================================================================
+' CrisisSync - Sequence Diagram 2: Produce & View SLA Reports
+' (Assignment 2, Part A, section 3)
+' Every lifeline is an instance of a class in class_ecb.puml and every
+' call uses the exact method name and parameter names of that class.
+' Three flows, as in activity_sla_report.puml:
+'   1. automatic generation at the end of each calendar month
+'      (with the DB / server failure and retry),
+'   2. on-demand generation for a chosen past month,
+'   3. viewing stored reports for different months.
+' =====================================================================
+
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 220
+skinparam participant {
+  BackgroundColor #EEEEEE
+  BorderColor #888888
+}
+skinparam boundary {
+  BackgroundColor #DCE8F7
+  BorderColor #3D6FB6
+}
+skinparam control {
+  BackgroundColor #FBE6CF
+  BorderColor #D9822B
+}
+skinparam entity {
+  BackgroundColor #DCEFE2
+  BorderColor #3F8F5A
+}
+
+title CrisisSync - Sequence Diagram 2: Produce & View SLA Reports
+
+autonumber
+hide footbox
+
+actor "admin : SystemAdministrator" as admin
+boundary "screen : ReportsScreen" as screen
+control "reportCtrl : ReportClientController" as reportCtrl
+entity "request : Message" as request
+control "client : CrisisSyncClient" as client
+participant "conn : ConnectionToClient" as conn
+control "server : CrisisSyncServer" as server
+entity "reply : Message" as reply
+control "auth : AuthenticationController" as auth
+boundary "scheduler : MonthlyReportScheduler" as scheduler
+control "reportController : ReportController" as reportController
+control "notifier : NotificationController" as notifier
+control "slaGen : SLAReportGenerator" as slaGen
+entity "report : Report" as report
+control "eventDAO : EventDAO" as eventDAO
+control "reportDAO : ReportDAO" as reportDAO
+control "db : DBConnector" as db
+
+alt end of calendar month (REQ-21)
+
+  ' ================= 1. Automatic month-end generation =================
+  activate scheduler
+  scheduler -> scheduler : onMonthEnded()
+  scheduler -> reportController ++ : generateMonthlyReports(month)
+  note right of reportController
+    <b>Strategy</b>: the same generate(month)
+    call goes to every ReportGenerator;
+    only SLAReportGenerator is drawn.
+  end note
+
+  alt DB and server available
+    reportController -> slaGen ++ : generate(month)
+    slaGen -> slaGen : selectEventsClosedIn(month)
+    slaGen -> eventDAO ++ : findEventsWithLastTaskClosedIn(month)
+    eventDAO -> db ++ : openConnection()
+    db --> eventDAO -- : connection
+    eventDAO --> slaGen -- : events
+    note right of slaGen
+      Only events whose last task
+      closed in the month (REQ-24)
+    end note
+    slaGen -> report ** : <<create>>
+    alt qualifying events found
+      slaGen -> slaGen : computeAverageByType(events)
+      note right of slaGen
+        Per event type: average time from
+        event opening to closure of its
+        last task (REQ-22, REQ-23)
+      end note
+      loop for each EventType
+        slaGen -> report : addRow(label, value)
+      end
+    else no qualifying events
+      loop for each EventType
+        slaGen -> report : addRow(label, value)
+      end
+      note right of report : value = "No data"
+    end
+    slaGen --> reportController -- : report
+    note right of slaGen : <= 30 s for 10,000 events (REQ-28)
+    reportController -> reportDAO ++ : save(report)
+    reportDAO -> db ++ : openConnection()
+    db --> reportDAO -- : connection
+    reportDAO --> reportController --
+    reportController --> scheduler
+
+  else DB or server unavailable / timeout (REQ-29, TEST-06)
+    reportController -> slaGen ++ : generate(month)
+    slaGen -> eventDAO ++ : findEventsWithLastTaskClosedIn(month)
+    eventDAO -> db ++ : openConnection()
+    db --> eventDAO -- : SQLException
+    eventDAO --> slaGen -- : SQLException
+    slaGen --> reportController -- : generation failed
+    reportController -> notifier ++ : notifyReportFailure(month, reason)
+    notifier -> server ++ : sendToRole(msg, role)
+    note right of notifier
+      Through the ClientBroadcaster
+      interface (Observer); msg type =
+      REPORT_FAILED, role = SYSTEM_ADMINISTRATOR
+    end note
+    loop for each connection whose session user has the role
+      server -> conn ++ : sendToClient(msg)
+      conn ->> client ++ : handleMessageFromServer(msg)
+      deactivate conn
+    end
+    server --> notifier --
+    notifier --> reportController --
+    reportController --> scheduler
+    client -> reportCtrl ++ : handleResponse(response)
+    reportCtrl -> screen : showError(message)
+    deactivate reportCtrl
+    deactivate client
+
+    loop until the report of the month is stored
+      scheduler -> scheduler : onRetryTimer()
+      scheduler -> reportController : retryMissingReports()
+      reportController -> reportDAO ++ : existsFor(month)
+      reportDAO --> reportController -- : exists
+      opt report missing and DB and server available again
+        reportController -> slaGen ++ : generate(month)
+        note right of slaGen
+          Same steps as in the
+          [DB and server available] branch
+        end note
+        slaGen --> reportController -- : report
+        reportController -> reportDAO ++ : save(report)
+        reportDAO --> reportController --
+        note right of reportController
+          Missing report generated within
+          5 minutes after recovery (REQ-29)
+        end note
+      end
+      reportController --> scheduler
+    end
+  end
+  deactivate reportController
+  scheduler -> scheduler : scheduleNextRun()
+  deactivate scheduler
+
+else administrator requests a report for a chosen past month (REQ-25)
+
+  ' ================= 2. On-demand generation =================
+  admin -> screen ++ : onGenerateClicked()
+  note left of screen
+    Month already chosen in the
+    screen; <= 3 user actions (REQ-31)
+  end note
+  screen -> reportCtrl ++ : requestReports(month)
+  reportCtrl -> reportCtrl : sendRequest(type, payload)
+  reportCtrl -> request ** : <<create>>
+  note right of request
+    type = REQUEST_REPORTS
+    payload = month
+  end note
+  reportCtrl -> client ++ : send(request)
+  client -> client : sendToServer(msg)
+  client ->> server ++ : handleMessageFromClient(msg, client)
+  note right of client : OCSF socket over TLS 1.3 (REQ-20)
+  client --> reportCtrl --
+  reportCtrl --> screen --
+  deactivate screen
+
+  server -> server : authorize(request, client)
+  server -> auth ++ : isAuthorized(user, role)
+  auth --> server -- : authorized
+  server -> reply ** : <<create>>
+
+  alt not an authenticated System Administrator (REQ-30)
+    note right of reply : error = "Access denied"
+  else authorized
+    server -> server : route(request, client)
+    server -> reportController ++ : generateOnDemand(month, requester)
+    reportController -> reportController : isCompletedMonth(month)
+    alt month has not ended (REQ-26)
+      reportController --> server : rejected
+      note right of reply : error = "Month has not ended"
+    else month has ended
+      reportController -> slaGen ++ : generate(month)
+      note right of slaGen
+        Same steps as the month-end
+        generation; report.onDemand = true
+      end note
+      slaGen --> reportController -- : report
+      reportController -> reportDAO ++ : save(report)
+      reportDAO --> reportController --
+      reportController --> server : reports
+      note right of reply : payload = reports
+    end
+    deactivate reportController
+  end
+
+  server -> conn ++ : sendToClient(msg)
+  conn ->> client ++ : handleMessageFromServer(msg)
+  deactivate conn
+  deactivate server
+  client -> reportCtrl ++ : handleResponse(response)
+  alt response has an error
+    reportCtrl -> screen : showError(message)
+  else reports received
+    reportCtrl -> screen ++ : onServerResponse(response)
+    screen -> screen : showReport(rows, asChart)
+    deactivate screen
+  end
+  deactivate reportCtrl
+  deactivate client
+
+else administrator views stored reports (REQ-27)
+
+  ' ================= 3. View stored reports for different months =================
+  loop for each reporting month the administrator selects
+    admin -> screen ++ : onViewReportClicked()
+    screen -> reportCtrl ++ : viewReport(month, type)
+    reportCtrl -> reportCtrl : sendRequest(type, payload)
+    note right of reportCtrl
+      New Message: type = VIEW_REPORT,
+      payload = month and report type
+    end note
+    reportCtrl -> client ++ : send(request)
+    client -> client : sendToServer(msg)
+    client ->> server ++ : handleMessageFromClient(msg, client)
+    client --> reportCtrl --
+    reportCtrl --> screen --
+    deactivate screen
+
+    server -> server : authorize(request, client)
+    server -> auth ++ : isAuthorized(user, role)
+    auth --> server -- : authorized
+    note right of server
+      Not authorized: "Access denied"
+      reply, as in the on-demand flow (REQ-30)
+    end note
+    server -> server : route(request, client)
+    server -> reportController ++ : viewReport(month, type, requester)
+    reportController -> reportDAO ++ : findByMonth(month, type)
+    reportDAO -> db ++ : openConnection()
+    db --> reportDAO -- : connection
+    reportDAO --> reportController -- : report
+    reportController --> server -- : report
+    server -> conn ++ : sendToClient(msg)
+    conn ->> client ++ : handleMessageFromServer(msg)
+    deactivate conn
+    deactivate server
+    client -> reportCtrl ++ : handleResponse(response)
+    alt report found for the month
+      reportCtrl -> screen ++ : onServerResponse(response)
+      screen -> screen : showReport(rows, asChart)
+      deactivate screen
+    else no report stored for the month
+      reportCtrl -> screen : showError(message)
+    end
+    deactivate reportCtrl
+    deactivate client
+  end
+end
+
+@enduml
