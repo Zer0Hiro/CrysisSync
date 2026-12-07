@@ -8,7 +8,8 @@
 '   - ECB icons; every header is objectName : classType from class_ecb.puml.
 '   - Every call matches a method name and parameters in class_ecb.puml
 '     (same name, same parameter names, same order). Actor lifelines are the
-'     human actors of the use case diagram; their accounts are the User entity.
+'     logged-in User (role DISPATCHER / FIELD_COMMANDER), the type the
+'     controllers receive as a parameter.
 '     What a parameter stands for in a scenario is shown in a note.
 '   - Boundary -> control only. Control reaches a screen only through
 '     ClientListener.onServerResponse (Observer).
@@ -42,12 +43,12 @@ skinparam responseMessageBelowArrow true
 
 title CrisisSync - Sequence 1: Reserve Resource Package (incl. Race Condition)
 
-actor "dispatcher : Dispatcher" as dispatcher
+actor "dispatcher : User" as dispatcher
 boundary "resScreen : ReservationScreen" as resScreen
 control "resCtrl : ReservationClientController" as resCtrl
 boundary "statusScreen : EventStatusScreen" as statusScreen
 control "eventCtrl : EventClientController" as eventCtrl
-actor "commander : Field Commander" as commander
+actor "commander : User" as commander
 boundary "fieldScreen : FieldScreen" as fieldScreen
 control "fieldCtrl : FieldClientController" as fieldCtrl
 control "clientA : CrisisSyncClient" as clientA
