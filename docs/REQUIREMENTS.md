@@ -14,7 +14,7 @@ Requirements and acceptance tests for the two operations defined in Assignment 1
 1. **Reserving a resource package for a task (manually or by automatic allocation), including reporting the task's completion.**
 2. **Producing the SLA (on-time / service level) report.**
 
-Each requirement states one behaviour or one measurable quality. Use case names refer to the Visual Paradigm model (`UseCase/G11_Assignment1.vpp`).
+Each requirement states one behaviour or one measurable quality. Use case names refer to the Visual Paradigm model (`G11_Assignment2.vpp`).
 
 ## Requirements Traceability Matrix (RTM)
 
