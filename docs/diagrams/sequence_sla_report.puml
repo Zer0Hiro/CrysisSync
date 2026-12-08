@@ -36,7 +36,7 @@ title CrisisSync - Sequence Diagram 2: Produce & View SLA Reports
 autonumber
 hide footbox
 
-actor "admin : SystemAdministrator" as admin
+actor "admin : User" as admin
 boundary "screen : ReportsScreen" as screen
 control "reportCtrl : ReportClientController" as reportCtrl
 entity "request : Message" as request
