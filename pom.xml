@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+      Parent of all CrisisSync modules. Holds no code itself.
+      Modules follow the package diagram (docs/diagrams/package.puml):
+        common  - common.entity.*, common.protocol
+        ocsf    - OCSF / OCSF+ framework
+        client  - client.boundary, client.control          -> client/target/crisissync-client.jar
+        server  - server.boundary, server.control.*, server.dao -> server/target/crisissync-server.jar
+      Build both jars:  mvn package
+      JavaFX comes from the JDK (BellSoft Liberica Full 25), so run the jars with that JDK.
+    -->
+    <groupId>crisissync</groupId>
+    <artifactId>CrisisSync</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>CrisisSync</name>
+
+    <modules>
+        <module>common</module>
+        <module>ocsf</module>
+        <module>client</module>
+        <module>server</module>
+    </modules>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- source/target, not release: release 25 hides the JDK's own JavaFX modules -->
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <!-- Entry point of a runnable jar; the client and server modules set it -->
+        <main.class/>
+    </properties>
+
+    <!-- Versions in one place. A module lists a dependency here by groupId + artifactId only. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>crisissync</groupId>
+                <artifactId>common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>crisissync</groupId>
+                <artifactId>ocsf</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <!-- AtlantaFX: JavaFX themes and extra controls (client and server screens).
+                 Its own JavaFX is left out: JavaFX comes from the JDK (Liberica Full). -->
+            <dependency>
+                <groupId>io.github.mkpaz</groupId>
+                <artifactId>atlantafx-base</artifactId>
+                <version>3.0.0</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.openjfx</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+
+            <!-- MySQL JDBC driver (server side only), downloaded from Maven Central -->
+            <dependency>
+                <groupId>com.mysql</groupId>
+                <artifactId>mysql-connector-j</artifactId>
+                <version>9.5.0</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <!-- Every module gets JUnit for its tests -->
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.11.4</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.2</version>
+                </plugin>
+
+                <!-- Runnable jar: the module plus all its dependencies (common, ocsf, MySQL) in one file.
+                     A module that uses it sets the property main.class. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.6.0</version>
+                    <executions>
+                        <execution>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>shade</goal>
+                            </goals>
+                            <configuration>
+                                <createDependencyReducedPom>false</createDependencyReducedPom>
+                                <transformers>
+                                    <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                        <mainClass>${main.class}</mainClass>
+                                    </transformer>
+                                </transformers>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>            </plugins>
+        </pluginManagement>
+    </build>
+</project>
