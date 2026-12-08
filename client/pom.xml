@@ -28,6 +28,10 @@
             <groupId>crisissync</groupId>
             <artifactId>ocsf</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.github.mkpaz</groupId>
+            <artifactId>atlantafx-base</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
