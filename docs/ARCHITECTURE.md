@@ -203,37 +203,48 @@ resource package manually.
 
 ### 3.1 Activity Diagrams
 
-<!-- ![Reserve Resource Package](docs/diagrams/activity_reserve.png) -->
-<!-- ![SLA Report](docs/diagrams/activity_sla_report.png) -->
+#### Activity Diagram 1: Reserve Resource Package
+
+[![Reserve Resource Package](activity/activity_resource_booking.png)](activity/activity_resource_booking.png)
+
+*Source: [`activity_resource_booking.puml`](activity/activity_resource_booking.puml); model: `G11_Assignment2.vpp`.*
+
+#### Activity Diagram 2: SLA Report
+
+[![SLA Report](activity/activity_sla_report.png)](activity/activity_sla_report.png)
+
+*Source: [`activity_sla_report.puml`](activity/activity_sla_report.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.2 ECB Class Diagram
 
-[![ECB Class Diagram](docs/diagrams/class_ecb.png)](docs/diagrams/class_ecb.png)
+[![ECB Class Diagram](class/class_ecb.png)](class/class_ecb.png)
 
 *The diagram is large: click it to open it at full size.
-Source: [`class_ecb.puml`](docs/diagrams/class_ecb.puml); model: `G11_Assignment2.vpp`.*
+Source: [`class_ecb.puml`](class/class_ecb.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.3 Sequence Diagrams
 
 #### Sequence Diagram 1: Reserve Resource Package
 
-[![Reserve Resource Package](docs/diagrams/sequence_reserve.png)](docs/diagrams/sequence_reserve.png)
+[![Reserve Resource Package](sequence/sequence_reserve.png)](sequence/sequence_reserve.png)
 
 *The diagram is large: click it to open it at full size.
-Source: [`sequence_reserve.puml`](docs/diagrams/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
+Source: [`sequence_reserve.puml`](sequence/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
 
 #### Sequence Diagram 2: Produce & View SLA Reports
 
-[![SLA Report Sequence Diagram](docs/diagrams/sequence_sla_report.png)](docs/diagrams/sequence_sla_report.png)
+[![SLA Report Sequence Diagram](sequence/sequence_sla_report.png)](sequence/sequence_sla_report.png)
 
 *Three flows in one `alt`: automatic month-end generation (with the DB / server
 failure, alert and retry loop), on-demand generation for a chosen past month, and
 viewing stored reports for different months. Click to open at full size.
-Source: [`sequence_sla_report.puml`](docs/diagrams/sequence_sla_report.puml); model: `G11_Assignment2.vpp`.*
+Source: [`sequence_sla_report.puml`](sequence/sequence_sla_report.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.4 Package Diagram
 
-<!-- ![Package Diagram](docs/diagrams/package.png) -->
+[![Package Diagram](package/package.png)](package/package.png)
+
+*Source: [`package.puml`](package/package.puml); model: `G11_Assignment2.vpp`.*
 
 ## 4. Design Pattern
 

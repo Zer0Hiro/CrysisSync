@@ -1,6 +1,6 @@
 # CrisisSync - Use Case Specifications
 
-Specifications for the 34 use cases in the Visual Paradigm model (`G11_Assignment1.vpp`).
+Specifications for the 34 use cases in the Visual Paradigm model (`../G11_Assignment2.vpp`).
 **Main use cases** (UC-01 to UC-15) are the central use cases; their specifications are entered in Visual Paradigm 18.1.
 **Other use cases** (UC-16 to UC-34) are kept here for completeness.
 Main flows are numbered actor-system interactions. Extensions branch from a numbered main-flow step (`4a` = alternative at step 4).
