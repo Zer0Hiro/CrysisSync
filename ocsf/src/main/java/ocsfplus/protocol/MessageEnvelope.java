@@ -1,4 +1,4 @@
-package ocsf.ocsfplus.protocol;
+package ocsfplus.protocol;
 
 import java.io.Serializable;
 import java.util.ArrayList;
