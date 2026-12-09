@@ -51,6 +51,8 @@ package "External Libraries" as ext {
   }
   package ocsf {
   }
+  package ocsfplus {
+  }
   package jdbc {
   }
 }
@@ -88,8 +90,10 @@ server.dao ..> common.entity : <<import>>
 ' ===== Dependencies on external libraries =====
 client.boundary ..> javafx : <<access>>
 server.boundary ..> javafx : <<access>>
-client.control ..> ocsf : <<access>>
 server.control ..> ocsf : <<access>>
+client.control ..> ocsfplus : <<access>>
+server.control ..> ocsfplus : <<access>>
+ocsfplus ..> ocsf : <<import>>
 server.dao ..> jdbc : <<access>>
 
 note as N1
@@ -110,4 +114,12 @@ note as N3
   starts it; no other package depends on it (no cycle).
 end note
 N3 .. server.control
+note as N4
+  OCSF+ is built on top of OCSF. CrisisSyncClient and
+  CrisisSyncServer extend EnhancedClient / EnhancedServer
+  and exchange MessageEnvelope objects. ocsfplus depends
+  only on ocsf (no cycle). server.control also uses ocsf
+  directly (ConnectionToClient in handler signatures).
+end note
+N4 .. ocsfplus
 @enduml
