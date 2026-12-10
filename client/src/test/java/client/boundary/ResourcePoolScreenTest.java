@@ -3,7 +3,6 @@ package client.boundary;
 import client.control.ResourcePoolClientController;
 import common.entity.resource.ResourceStatus;
 import javafx.application.Platform;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -40,8 +38,7 @@ class ResourcePoolScreenTest {
     private TableView<List<String>> table;
     private ComboBox<ResourceStatus> statusBox;
     private TextField stationField;
-    private Button statusButton;
-    private Button transferButton;
+    private Button updateButton;
     private Label errorLabel;
 
     @BeforeAll
@@ -64,9 +61,7 @@ class ResourcePoolScreenTest {
             table = (TableView<List<String>>) screen.lookup(".table-view");
             statusBox = (ComboBox<ResourceStatus>) screen.lookup(".combo-box");
             stationField = (TextField) screen.lookup(".text-field");
-            List<Node> buttons = new ArrayList<>(screen.lookupAll(".button"));
-            statusButton = (Button) buttons.get(0);
-            transferButton = (Button) buttons.get(1);
+            updateButton = (Button) screen.lookup(".button");
             errorLabel = (Label) screen.lookup(".danger");
             return null;
         });
@@ -109,85 +104,78 @@ class ResourcePoolScreenTest {
     /**
      * Description: with no row selected the actions cannot be used.
      * Input: a freshly created ResourcePoolScreen, nothing selected.
-     * Expected: status box, station field, Update status and Transfer are disabled.
+     * Expected: status box, station field and Update are disabled.
      */
     @Test
     void actionsAreDisabledWithNoSelection() throws Exception {
         assertTrue(callFx(statusBox::isDisabled));
         assertTrue(callFx(stationField::isDisabled));
-        assertTrue(callFx(statusButton::isDisabled));
-        assertTrue(callFx(transferButton::isDisabled));
+        assertTrue(callFx(updateButton::isDisabled));
     }
 
     /**
      * Description: selecting a row fills the form with its status and station.
      * Input: select the third row (103, OutOfService, station 2).
-     * Expected: status box OUT_OF_SERVICE, station field "2", both buttons enabled.
+     * Expected: status box OUT_OF_SERVICE, station field "2", Update enabled.
      */
     @Test
     void selectingARowFillsTheForm() throws Exception {
         select(2);
         assertEquals(ResourceStatus.OUT_OF_SERVICE, callFx(statusBox::getValue));
         assertEquals("2", callFx(stationField::getText));
-        assertFalse(callFx(statusButton::isDisabled));
-        assertFalse(callFx(transferButton::isDisabled));
+        assertFalse(callFx(updateButton::isDisabled));
     }
 
     /**
-     * Description: Update status changes the selected item's status and keeps it selected.
-     * Input: select row 101, choose RESERVED, press Update status.
-     * Expected: row 101 shows Reserved, station still 1, and is still selected.
+     * Description: Task2 asks for one save of status and station, so there is one button.
+     * Input: a freshly created ResourcePoolScreen.
+     * Expected: exactly one button, labelled "Update".
      */
     @Test
-    void updateStatusChangesTheSelectedRow() throws Exception {
+    void screenHasOneUpdateButton() throws Exception {
+        assertEquals(1, callFx(() -> screen.lookupAll(".button").size()));
+        assertEquals("Update", callFx(updateButton::getText));
+    }
+
+    /**
+     * Description: Update saves the chosen status and station together and keeps the item selected.
+     * Input: select row 101, choose RESERVED, type station " 7 ", press Update.
+     * Expected: row 101 shows Reserved at station 7, is still selected, and the form shows the same.
+     */
+    @Test
+    void updateSavesStatusAndStation() throws Exception {
         select(0);
         callFx(() -> {
             statusBox.setValue(ResourceStatus.RESERVED);
-            statusButton.fire();
+            stationField.setText(" 7 ");
+            updateButton.fire();
             return null;
         });
-        assertEquals(List.of("101", "Ambulance", "Reserved", "1", "420", SEEDED), cells(0));
+        assertEquals(List.of("101", "Ambulance", "Reserved", "7", "420", SEEDED), cells(0));
         assertEquals(0, (int) callFx(() -> table.getSelectionModel().getSelectedIndex()));
         assertEquals(ResourceStatus.RESERVED, callFx(statusBox::getValue));
-    }
-
-    /**
-     * Description: Transfer moves the selected item to the typed station and keeps it selected.
-     * Input: select row 102, type station " 7 ", press Transfer.
-     * Expected: row 102 shows station 7, status still Available, and is still selected.
-     */
-    @Test
-    void transferChangesTheStation() throws Exception {
-        select(1);
-        callFx(() -> {
-            stationField.setText(" 7 ");
-            transferButton.fire();
-            return null;
-        });
-        assertEquals(List.of("102", "FireTruck", "Available", "7", "890", SEEDED), cells(1));
-        assertEquals(1, (int) callFx(() -> table.getSelectionModel().getSelectedIndex()));
         assertEquals("7", callFx(stationField::getText));
     }
 
     /**
-     * Description: Transfer is enabled only while the station is a whole number of 1 or more.
+     * Description: Update is enabled only while the station is a whole number of 1 or more.
      * Input: a selected row, then the station set to "", "abc", "0", "-4", "1.5", then "7".
-     * Expected: Transfer disabled for the first five and enabled for "7".
+     * Expected: Update disabled for the first five and enabled for "7".
      */
     @Test
-    void transferNeedsAValidStation() throws Exception {
+    void updateNeedsAValidStation() throws Exception {
         select(0);
         for (String bad : List.of("", "abc", "0", "-4", "1.5")) {
             setStation(bad);
-            assertTrue(callFx(transferButton::isDisabled), "station \"" + bad + "\"");
+            assertTrue(callFx(updateButton::isDisabled), "station \"" + bad + "\"");
         }
         setStation("7");
-        assertFalse(callFx(transferButton::isDisabled));
+        assertFalse(callFx(updateButton::isDisabled));
     }
 
     /**
      * Description: an edit that was not applied is dropped when another row is selected.
-     * Input: select row 101, type station "9" without pressing Transfer, select row 102.
+     * Input: select row 101, type station "9" without pressing Update, select row 102.
      * Expected: the field shows row 102's station "1" and row 101 still has station 1.
      */
     @Test
@@ -217,7 +205,7 @@ class ResourcePoolScreenTest {
     /**
      * Description: errors from the controller appear on the screen, also from a background thread,
      *              and disappear on the next action.
-     * Input: showError("Server unavailable") from the test thread, then select row 101 and press Update status.
+     * Input: showError("Server unavailable") from the test thread, then select row 101 and press Update.
      * Expected: first the label is visible with that text, then it is hidden.
      */
     @Test
@@ -227,7 +215,7 @@ class ResourcePoolScreenTest {
         assertTrue(callFx(errorLabel::isVisible));
         select(0);
         callFx(() -> {
-            statusButton.fire();
+            updateButton.fire();
             return null;
         });
         assertFalse(callFx(errorLabel::isVisible));

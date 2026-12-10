@@ -24,8 +24,8 @@ import javafx.util.StringConverter;
 import java.util.List;
 
 /**
- * Resource pool screen (class_ecb): the equipment table, and under it the actions on the
- * selected item: update its status, or transfer it to another station.
+ * Resource pool screen (class_ecb): the equipment table, and under it the form for the
+ * selected item. Choose a status and a station, then Update saves both (Task2 B.3).
  * Success and conflict messages are not shown yet (CS-25).
  */
 public class ResourcePoolScreen extends BorderPane implements ClientListener {
@@ -41,8 +41,7 @@ public class ResourcePoolScreen extends BorderPane implements ClientListener {
     private final TableView<List<String>> table = new TableView<>();
     private final ComboBox<ResourceStatus> statusBox = new ComboBox<>();
     private final TextField stationField = new TextField();
-    private final Button statusButton = new Button("Update status");
-    private final Button transferButton = new Button("Transfer");
+    private final Button updateButton = new Button("Update");
     private final Label errorLabel = new Label();
 
     public ResourcePoolScreen(ResourcePoolClientController controller) {
@@ -55,12 +54,8 @@ public class ResourcePoolScreen extends BorderPane implements ClientListener {
 
     public void onUpdateStatusClicked() {
         clearError();
-        controller.updateEquipmentStatus(selectedId(), statusBox.getValue());
-    }
-
-    public void onTransferClicked() {
-        clearError();
-        controller.transferEquipment(selectedId(), Integer.parseInt(stationField.getText().strip()));
+        controller.updateEquipmentStatus(selectedId(), statusBox.getValue(),
+                Integer.parseInt(stationField.getText().strip()));
     }
 
     /** Replaces the table rows, keeping the same item selected. */
@@ -125,15 +120,13 @@ public class ResourcePoolScreen extends BorderPane implements ClientListener {
                 () -> !isValidStation(stationField.getText()), stationField.textProperty());
         statusBox.disableProperty().bind(noSelection);
         stationField.disableProperty().bind(noSelection);
-        statusButton.disableProperty().bind(noSelection);
-        transferButton.disableProperty().bind(noSelection.or(badStation));
+        updateButton.disableProperty().bind(noSelection.or(badStation));
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> fillForm(row));
-        statusButton.setOnAction(e -> onUpdateStatusClicked());
-        transferButton.setOnAction(e -> onTransferClicked());
+        updateButton.setOnAction(e -> onUpdateStatusClicked());
 
-        HBox actions = new HBox(8, new Label("Status"), statusBox, statusButton,
-                new Label("Station"), stationField, transferButton);
+        HBox actions = new HBox(8, new Label("Status"), statusBox,
+                new Label("Station"), stationField, updateButton);
         actions.setAlignment(Pos.CENTER_LEFT);
 
         errorLabel.getStyleClass().add("danger");
