@@ -77,7 +77,6 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | Report                                      | entity      |
 | **Common (common.protocol)**                |             |
 | MessageType                                 | enumeration |
-| Message                                     | entity      |
 | **Server (server.boundary)**                |             |
 | ServerApp                                   | boundary    |
 | ServerMonitorScreen                         | boundary    |
@@ -118,6 +117,13 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | AbstractClient (abstract)                   | library     |
 | AbstractServer (abstract)                   | library     |
 | ConnectionToClient                          | library     |
+| **External library (ocsfplus)**             |             |
+| EnhancedServer (abstract)                   | library     |
+| EnhancedClient                              | library     |
+| ClientSessionManager                        | library     |
+| RequestHandler (interface)                  | library     |
+| MessageEnvelope                             | library     |
+| ResponseStatus (enumeration)                | library     |
 | **External library (jdbc)**                 |             |
 | Connection (interface)                      | library     |
 | **External library (javafx)**               |             |
@@ -150,10 +156,10 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   `MockSettlementAdapter` in `server.boundary` extends it, so the controller
   does not depend on the boundary.
 - Only the server holds the MySQL credentials and runs SQL. Clients communicate
-  with the server only through OCSF messages.
+  with the server only through OCSF+ `MessageEnvelope` messages.
 - Every client controller extends `ClientController` and sends requests
-  through `CrisisSyncClient` (extends `AbstractClient`). `CrisisSyncServer`
-  (extends `AbstractServer`) routes each `Message` by its `MessageType` to one
+  through `CrisisSyncClient` (extends `EnhancedClient`). `CrisisSyncServer`
+  (extends `EnhancedServer`) routes each `MessageEnvelope` by its `MessageType` to one
   server controller and replies only to the requesting `ConnectionToClient`.
   Before routing, `CrisisSyncServer.authorize()` checks the session user's
   role for the `MessageType` with `AuthenticationController.isAuthorized`
@@ -166,9 +172,12 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   Admin-only alerts (`REPORT_FAILED`) use `ClientBroadcaster.sendToRole`, which
   sends only to connections whose session user is a System Administrator
   (REQ-30, TEST-06).
-  The OCSF library classes are drawn grey, with no ECB
-  stereotype, because they are not our code. `ObservableClient` is not drawn:
-  the screens already observe the controllers through `ClientListener`.
+  OCSF+ (package `ocsfplus`, in the `ocsf` module) is the course layer on top
+  of OCSF: `EnhancedServer` extends `AbstractServer`, `EnhancedClient` extends
+  `AbstractClient`, and both exchange `MessageEnvelope` objects.
+  The OCSF and OCSF+ library classes are drawn grey, with no ECB
+  stereotype, because they are not our code. The screens observe the controllers
+  through our own `ClientListener` interface.
 - All client-server traffic is encrypted with TLS 1.3 (REQ-20):
   `CrisisSyncClient` and `CrisisSyncServer` open their OCSF sockets as TLS
   sockets (`javax.net.ssl`). A note on `CrisisSyncServer` shows this.
@@ -184,11 +193,13 @@ Every request follows the same path. Example: the dispatcher reserves a
 resource package manually.
 
 1. `ReservationScreen` calls `ReservationClientController.requestManualReservation`.
-2. The controller wraps the request in a `Message` (`MANUAL_RESERVATION`) and
-   sends it through `CrisisSyncClient` over OCSF.
-3. `CrisisSyncServer.handleMessageFromClient` receives it, `authorize()` checks
+2. The controller wraps the request in a `MessageEnvelope` (`MANUAL_RESERVATION`) and
+   sends it with `EnhancedClient.sendRequest` over OCSF+.
+3. `EnhancedServer.handleMessageFromClient` (final) passes it to
+   `CrisisSyncServer.handle`, the registered `RequestHandler`; `authorize()` checks
    the session user's role, and `route()` passes it to
-   `TaskManagementController.requestReservation`.
+   `TaskManagementController.requestReservation`. The returned `MessageEnvelope`
+   is sent back to the requesting client.
 4. `TaskManagementController` delegates to `ResourceAllocationController`,
    which reserves the package through `ResourceDAO` in one transaction
    (see section 5).
@@ -244,7 +255,9 @@ Source: [`sequence_sla_report.puml`](sequence/sequence_sla_report.puml); model: 
 
 [![Package Diagram](package/package.png)](package/package.png)
 
-*Source: [`package.puml`](package/package.puml); model: `G11_Assignment2.vpp`.*
+*`ocsfplus` (OCSF+) depends only on `ocsf`; `client.control` and `server.control` use `ocsfplus`.
+`server.control` also uses `ocsf` directly for `ConnectionToClient` in handler signatures.
+Source: [`package.puml`](package/package.puml); model: `G11_Assignment2.vpp`.*
 
 ## 4. Design Pattern
 
