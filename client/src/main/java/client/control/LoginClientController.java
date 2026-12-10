@@ -7,12 +7,12 @@ import ocsfplus.protocol.MessageEnvelope;
  */
 public class LoginClientController extends ClientController {
 
-    public void login(String username, String password, String host, int port) {
+    public void login(String host, int port) {
         // Connecting comes in CS-67.
     }
 
     @Override
     public void handleResponse(MessageEnvelope response) {
-        // No server replies yet: the LOGIN message comes with CS-21.
+        // No server replies yet: the LOGIN message comes with CS-33.
     }
 }
