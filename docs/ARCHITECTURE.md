@@ -176,8 +176,8 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   of OCSF: `EnhancedServer` extends `AbstractServer`, `EnhancedClient` extends
   `AbstractClient`, and both exchange `MessageEnvelope` objects.
   The OCSF and OCSF+ library classes are drawn grey, with no ECB
-  stereotype, because they are not our code. `ObservableClient` is not drawn:
-  the screens already observe the controllers through `ClientListener`.
+  stereotype, because they are not our code. The screens observe the controllers
+  through our own `ClientListener` interface.
 - All client-server traffic is encrypted with TLS 1.3 (REQ-20):
   `CrisisSyncClient` and `CrisisSyncServer` open their OCSF sockets as TLS
   sockets (`javax.net.ssl`). A note on `CrisisSyncServer` shows this.
