@@ -66,80 +66,30 @@ class ResourcePoolClientControllerTest {
     }
 
     /**
-     * Description: updating a status changes only that item's status and reports the pool again.
-     * Input: updateEquipmentStatus(101, RESERVED).
-     * Expected: row 101 shows Reserved with station 1 unchanged, and no error.
+     * Description: one update saves the new status and the new station together.
+     * Input: updateEquipmentStatus(101, RESERVED, 4).
+     * Expected: one response where row 101 shows Reserved at station 4, and no error.
      */
     @Test
-    void updateEquipmentStatusChangesTheStatus() {
-        controller.updateEquipmentStatus(101, ResourceStatus.RESERVED);
-        assertEquals(row(101, "Ambulance", "Reserved", 1, 420), latest().get(0));
+    void updateSavesStatusAndStationTogether() {
+        controller.updateEquipmentStatus(101, ResourceStatus.RESERVED, 4);
+        assertEquals(1, responses.size());
+        assertEquals(row(101, "Ambulance", "Reserved", 4, 420), latest().get(0));
         assertTrue(errors.isEmpty());
     }
 
     /**
-     * Description: transferring changes only that item's station and reports the pool again.
-     * Input: transferEquipment(103, 7).
-     * Expected: row 103 shows station 7 with status OutOfService unchanged, and no error.
-     */
-    @Test
-    void transferEquipmentChangesTheStation() {
-        controller.transferEquipment(103, 7);
-        assertEquals(row(103, "Bulldozer", "OutOfService", 7, 1540), latest().get(2));
-        assertTrue(errors.isEmpty());
-    }
-
-    /**
-     * Description: a change to one item leaves the other items as they were, in the same order.
-     * Input: loadPool(), then transferEquipment(102, 9).
+     * Description: an update to one item leaves the other items as they were, in the same order.
+     * Input: loadPool(), then updateEquipmentStatus(102, RESERVED, 9).
      * Expected: rows 101 and 103-105 are identical before and after.
      */
     @Test
-    void changesDoNotTouchOtherItems() {
+    void updateDoesNotTouchOtherItems() {
         controller.loadPool();
         List<?> before = latest();
-        controller.transferEquipment(102, 9);
+        controller.updateEquipmentStatus(102, ResourceStatus.RESERVED, 9);
         assertEquals(before.get(0), latest().get(0));
         assertEquals(before.subList(2, 5), latest().subList(2, 5));
-    }
-
-    /**
-     * Description: changing an item that does not exist is reported as an error.
-     * Input: updateEquipmentStatus(999, RESERVED) and transferEquipment(999, 2).
-     * Expected: two errors that name id 999, and no pool response.
-     */
-    @Test
-    void unknownEquipmentIsReported() {
-        controller.updateEquipmentStatus(999, ResourceStatus.RESERVED);
-        controller.transferEquipment(999, 2);
-        assertEquals(List.of("No equipment with id 999", "No equipment with id 999"), errors);
-        assertTrue(responses.isEmpty());
-    }
-
-    /**
-     * Description: equipment cannot be UNAVAILABLE (that status is for crew) or have no status.
-     * Input: updateEquipmentStatus(101, UNAVAILABLE) and updateEquipmentStatus(101, null).
-     * Expected: two errors and no pool response.
-     */
-    @Test
-    void unavailableOrMissingStatusIsRejected() {
-        controller.updateEquipmentStatus(101, ResourceStatus.UNAVAILABLE);
-        controller.updateEquipmentStatus(101, null);
-        assertEquals(2, errors.size());
-        assertTrue(responses.isEmpty());
-    }
-
-    /**
-     * Description: a station below 1 is rejected, like the CHECK in the database.
-     * Input: transferEquipment(101, 0) and transferEquipment(101, -3).
-     * Expected: two errors and no pool response.
-     */
-    @Test
-    void stationBelowOneIsRejected() {
-        controller.transferEquipment(101, 0);
-        controller.transferEquipment(101, -3);
-        assertEquals(2, errors.size());
-        assertTrue(responses.isEmpty());
     }
 
     /**

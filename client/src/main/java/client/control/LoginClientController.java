@@ -43,6 +43,6 @@ public class LoginClientController extends ClientController {
 
     @Override
     public void handleResponse(MessageEnvelope response) {
-        // No server replies yet: the LOGIN message comes with CS-21.
+        // No server replies yet: the LOGIN message comes with CS-33.
     }
 }

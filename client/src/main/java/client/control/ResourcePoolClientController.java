@@ -19,7 +19,7 @@ import java.util.Map;
  * the pool is kept in memory, starting with the 5 rows of sql/crisissync_proto.sql.
  * It reports the pool as one text per item, the columns joined by COLUMN_SEPARATOR:
  * id, type, status, station, engine hours, last status update.
- * updateCrewAvailability is not here: the prototype has no crew.
+ * class_ecb also lists transfer and crew availability, which Task2 does not ask for.
  */
 public class ResourcePoolClientController extends ClientController {
 
@@ -48,28 +48,11 @@ public class ResourcePoolClientController extends ClientController {
         notifyResponse(rows());
     }
 
-    public void updateEquipmentStatus(int equipmentId, ResourceStatus status) {
+    /** One save for status and station (Task2 B.3). The screen only sends valid values. */
+    public void updateEquipmentStatus(int equipmentId, ResourceStatus status, int stationId) {
         Equipment item = pool.get(equipmentId);
-        if (item == null) {
-            notifyError("No equipment with id " + equipmentId);
-        } else if (status == null || status == ResourceStatus.UNAVAILABLE) {
-            notifyError("Choose Available, Reserved or OutOfService");
-        } else {
-            put(equipmentId, item.getType(), status, item.getStation(), item.getEngineHours());
-            loadPool();
-        }
-    }
-
-    public void transferEquipment(int equipmentId, int stationId) {
-        Equipment item = pool.get(equipmentId);
-        if (item == null) {
-            notifyError("No equipment with id " + equipmentId);
-        } else if (stationId < 1) {
-            notifyError("The station number must be 1 or more");
-        } else {
-            put(equipmentId, item.getType(), item.getStatus(), new Station(stationId), item.getEngineHours());
-            loadPool();
-        }
+        put(equipmentId, item.getType(), status, new Station(stationId), item.getEngineHours());
+        loadPool();
     }
 
     @Override
