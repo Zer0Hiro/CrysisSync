@@ -68,8 +68,9 @@ alt (a) reservation succeeds
 
   dispatcher -> resScreen ++ : onConfirmReservation()
   resScreen -> resCtrl ++ : requestManualReservation(taskId, resourceIds)
-  resCtrl -> clientA ++ : send(request)
+  resCtrl -> clientA ++ : sendRequest(action, payload)
   clientA -> server ++ : handleMessageFromClient(msg, client)
+  server -> server : handle(request, client)
   deactivate clientA
   deactivate resCtrl
   server -> server : authorize(request, client)
@@ -121,8 +122,10 @@ else (b) race condition: two dispatchers, same resource
 
   par Dispatcher A (as in (a))
     clientA -> server ++ : handleMessageFromClient(msg, client)
+    server -> server : handle(request, client)
   else Dispatcher B
     clientB -> server ++ : handleMessageFromClient(msg, client)
+    server -> server : handle(request, client)
   end
   note over clientB, server
     Both requests (for different tasks) include resource 101
@@ -165,8 +168,9 @@ else (c) task cancelled
   dispatcher -> statusScreen ++ : onCancelTaskClicked()
   statusScreen -> eventCtrl ++ : cancelTask(taskId, confirmed)
   note right of eventCtrl : confirmed = false: only list the dependents
-  eventCtrl -> clientA ++ : send(request)
+  eventCtrl -> clientA ++ : sendRequest(action, payload)
   clientA -> server ++ : handleMessageFromClient(msg, client)
+  server -> server : handle(request, client)
   deactivate clientA
   deactivate eventCtrl
   server -> taskMgr ++ : findNonFinalDependents(taskId)
@@ -180,8 +184,9 @@ else (c) task cancelled
   statusScreen -> statusScreen : confirmCancellation(taskCount)
   opt confirmed
     statusScreen -> eventCtrl ++ : cancelTask(taskId, confirmed)
-    eventCtrl -> clientA ++ : send(request)
+    eventCtrl -> clientA ++ : sendRequest(action, payload)
     clientA -> server ++ : handleMessageFromClient(msg, client)
+    server -> server : handle(request, client)
     deactivate clientA
     deactivate eventCtrl
     server -> taskMgr ++ : cancelTask(taskId)
@@ -208,8 +213,9 @@ else (d) task completed, resources released
 
   commander -> fieldScreen ++ : onReportCompletionClicked()
   fieldScreen -> fieldCtrl ++ : reportTaskCompletion(taskId)
-  fieldCtrl -> clientA ++ : send(request)
+  fieldCtrl -> clientA ++ : sendRequest(action, payload)
   clientA -> server ++ : handleMessageFromClient(msg, client)
+  server -> server : handle(request, client)
   deactivate clientA
   deactivate fieldCtrl
   server -> taskMgr ++ : completeTask(taskId, commander)

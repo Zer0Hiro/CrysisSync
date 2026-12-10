@@ -1,6 +1,6 @@
-package ocsf.ocsfplus.server;
+package ocsfplus.server;
 
-import ocsf.ocsfplus.protocol.MessageEnvelope;
+import ocsfplus.protocol.MessageEnvelope;
 import ocsf.server.ConnectionToClient;
 
 import java.io.IOException;
