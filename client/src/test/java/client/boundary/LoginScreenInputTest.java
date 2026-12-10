@@ -1,11 +1,11 @@
-package client.control;
+package client.boundary;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ConnectionInputTest {
+class LoginScreenInputTest {
 
     /**
      * Description: a host that is missing or only blanks is not allowed.
@@ -14,9 +14,9 @@ class ConnectionInputTest {
      */
     @Test
     void emptyOrBlankHostIsRejected() {
-        assertTrue(ConnectionInput.hostError(null).isPresent());
-        assertTrue(ConnectionInput.hostError("").isPresent());
-        assertTrue(ConnectionInput.hostError("   ").isPresent());
+        assertTrue(LoginScreen.hostError(null).isPresent());
+        assertTrue(LoginScreen.hostError("").isPresent());
+        assertTrue(LoginScreen.hostError("   ").isPresent());
     }
 
     /**
@@ -26,7 +26,7 @@ class ConnectionInputTest {
      */
     @Test
     void hostWithSpacesInsideIsRejected() {
-        assertTrue(ConnectionInput.hostError("my server").isPresent());
+        assertTrue(LoginScreen.hostError("my server").isPresent());
     }
 
     /**
@@ -36,9 +36,9 @@ class ConnectionInputTest {
      */
     @Test
     void ipAndHostnameAreAccepted() {
-        assertTrue(ConnectionInput.hostError("192.168.1.20").isEmpty());
-        assertTrue(ConnectionInput.hostError("crisis-server.lab").isEmpty());
-        assertTrue(ConnectionInput.hostError("  10.0.0.5  ").isEmpty());
+        assertTrue(LoginScreen.hostError("192.168.1.20").isEmpty());
+        assertTrue(LoginScreen.hostError("crisis-server.lab").isEmpty());
+        assertTrue(LoginScreen.hostError("  10.0.0.5  ").isEmpty());
     }
 
     /**
@@ -48,11 +48,11 @@ class ConnectionInputTest {
      */
     @Test
     void emptyOrNonNumericPortIsRejected() {
-        assertTrue(ConnectionInput.portError(null).isPresent());
-        assertTrue(ConnectionInput.portError("").isPresent());
-        assertTrue(ConnectionInput.portError("abc").isPresent());
-        assertTrue(ConnectionInput.portError("80.5").isPresent());
-        assertTrue(ConnectionInput.portError("99999999999").isPresent());
+        assertTrue(LoginScreen.portError(null).isPresent());
+        assertTrue(LoginScreen.portError("").isPresent());
+        assertTrue(LoginScreen.portError("abc").isPresent());
+        assertTrue(LoginScreen.portError("80.5").isPresent());
+        assertTrue(LoginScreen.portError("99999999999").isPresent());
     }
 
     /**
@@ -62,9 +62,9 @@ class ConnectionInputTest {
      */
     @Test
     void portOutsideRangeIsRejected() {
-        assertTrue(ConnectionInput.portError("0").isPresent());
-        assertTrue(ConnectionInput.portError("-1").isPresent());
-        assertTrue(ConnectionInput.portError("65536").isPresent());
+        assertTrue(LoginScreen.portError("0").isPresent());
+        assertTrue(LoginScreen.portError("-1").isPresent());
+        assertTrue(LoginScreen.portError("65536").isPresent());
     }
 
     /**
@@ -74,10 +74,10 @@ class ConnectionInputTest {
      */
     @Test
     void portInsideRangeIsAccepted() {
-        assertTrue(ConnectionInput.portError("1").isEmpty());
-        assertTrue(ConnectionInput.portError("5555").isEmpty());
-        assertTrue(ConnectionInput.portError("65535").isEmpty());
-        assertTrue(ConnectionInput.portError(" 5555 ").isEmpty());
+        assertTrue(LoginScreen.portError("1").isEmpty());
+        assertTrue(LoginScreen.portError("5555").isEmpty());
+        assertTrue(LoginScreen.portError("65535").isEmpty());
+        assertTrue(LoginScreen.portError(" 5555 ").isEmpty());
     }
 
     /**
@@ -87,9 +87,9 @@ class ConnectionInputTest {
      */
     @Test
     void firstErrorReportsHostBeforePort() {
-        assertEquals(ConnectionInput.hostError("").get(), ConnectionInput.firstError("", "abc").get());
-        assertEquals(ConnectionInput.portError("abc").get(), ConnectionInput.firstError("host", "abc").get());
-        assertTrue(ConnectionInput.firstError("host", "5555").isEmpty());
+        assertEquals(LoginScreen.hostError("").get(), LoginScreen.firstError("", "abc").get());
+        assertEquals(LoginScreen.portError("abc").get(), LoginScreen.firstError("host", "abc").get());
+        assertTrue(LoginScreen.firstError("host", "5555").isEmpty());
     }
 
     /**
@@ -99,6 +99,6 @@ class ConnectionInputTest {
      */
     @Test
     void parsePortTrimsAndConverts() {
-        assertEquals(5555, ConnectionInput.parsePort(" 5555 "));
+        assertEquals(5555, LoginScreen.parsePort(" 5555 "));
     }
 }
