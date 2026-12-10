@@ -19,10 +19,13 @@
 '   - DAO classes are <<control>>. They are linked to the controllers that
 '     use them and to DBConnector; the entities they map appear in their
 '     method signatures.
-'   - Library classes (packages ocsf, javafx and jdbc) have no ECB stereotype
-'     and are grey. ClientApp / ServerApp extend javafx Application.
-'   - OCSF library classes are CrisisSyncClient / CrisisSyncServer extend them (<<control>>).
-'     Client and server exchange only Message objects (common.protocol).
+'   - Library classes (packages ocsf, ocsfplus, javafx and jdbc) have no ECB
+'     stereotype and are grey. ClientApp / ServerApp extend javafx Application.
+'   - CrisisSyncClient / CrisisSyncServer (<<control>>) extend the OCSF+
+'     classes EnhancedClient / EnhancedServer, which extend the OCSF base
+'     classes AbstractClient / AbstractServer.
+'     Client and server exchange only MessageEnvelope objects (ocsfplus);
+'     the MessageType enum (common.protocol) names the action.
 ' =====================================================================
 
 set separator none
@@ -299,6 +302,75 @@ package "ocsf" {
 }
 
 ' =====================================================================
+' ocsfplus - OCSF+ layer built on top of the OCSF classes (library).
+' Command dispatcher, client sessions (unicast / group / broadcast) and
+' request-response matching with a correlation id.
+' =====================================================================
+package "ocsfplus" {
+
+  abstract class EnhancedServer #EEEEEE {
+    + getSessionManager() : ClientSessionManager
+    # {final} handleMessageFromClient(msg : Object, client : ConnectionToClient) : void
+    # registerHandler(action : Enum, handler : RequestHandler) : void
+    # onClientConnected(clientId : String, client : ConnectionToClient) : void
+    # onClientDisconnected(clientId : String, client : ConnectionToClient, reason : String) : void
+  }
+
+  interface RequestHandler #EEEEEE {
+    + handle(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
+  }
+
+  class ClientSessionManager #EEEEEE {
+    + registerClient(client : ConnectionToClient) : String
+    + unregisterClient(client : ConnectionToClient) : void
+    + joinGroup(groupName : String, client : ConnectionToClient) : void
+    + leaveGroup(groupName : String, client : ConnectionToClient) : void
+    + sendToClient(clientId : String, message : MessageEnvelope) : boolean
+    + sendToGroup(groupName : String, message : MessageEnvelope) : int
+    + broadcast(message : MessageEnvelope) : int
+    + getConnectedCount() : int
+  }
+
+  class EnhancedClient #EEEEEE {
+    + connect() : void
+    + disconnect() : void
+    + sendRequest(action : Enum, payload : Serializable) : CompletableFuture<MessageEnvelope>
+    + sendRequestSync(action : Enum, payload : Serializable, timeoutSeconds : long) : MessageEnvelope
+    + onPush(action : Enum, listener : Consumer<MessageEnvelope>) : void
+    + setOnDisconnected(callback : Consumer<String>) : void
+    # handleMessageFromServer(msg : Object) : void
+  }
+
+  ' Serializable: OCSF sends it with ObjectOutputStream.
+  ' A request has a correlation id; a server push has none.
+  class MessageEnvelope #EEEEEE {
+    - action : String
+    - correlationId : String
+    - status : ResponseStatus
+    - payload : Serializable
+    - errorMessage : String
+    + {static} request(action : Enum, payload : Serializable) : MessageEnvelope
+    + {static} ok(request : MessageEnvelope, payload : Serializable) : MessageEnvelope
+    + {static} conflict(request : MessageEnvelope, reason : String) : MessageEnvelope
+    + {static} notFound(request : MessageEnvelope, reason : String) : MessageEnvelope
+    + {static} badRequest(request : MessageEnvelope, reason : String) : MessageEnvelope
+    + {static} error(request : MessageEnvelope, reason : String) : MessageEnvelope
+    + {static} push(action : Enum, payload : Serializable) : MessageEnvelope
+    + isPush() : boolean
+    + isOk() : boolean
+    + payloadAs(expectedType : Class<T>) : T
+  }
+
+  enum ResponseStatus #EEEEEE {
+    OK
+    CONFLICT
+    NOT_FOUND
+    BAD_REQUEST
+    ERROR
+  }
+}
+
+' =====================================================================
 ' common.protocol - what travels over the OCSF connection
 ' =====================================================================
 package "common.protocol" {
@@ -336,13 +408,6 @@ package "common.protocol" {
     REPORT_FAILED
   }
 
-  ' Serializable: OCSF sends it with ObjectOutputStream.
-  ' A reply reuses the request type; error is null on success.
-  class Message <<entity>> {
-    - type : MessageType
-    - payload : Object
-    - error : String
-  }
 }
 
 ' =====================================================================
@@ -445,21 +510,18 @@ package "client.control" {
 
   abstract class ClientController <<control>> {
     # sendRequest(type : MessageType, payload : Object) : void
-    + {abstract} handleResponse(response : Message) : void
+    + subscribe(type : MessageType) : void
+    + {abstract} handleResponse(response : MessageEnvelope) : void
   }
 
   class CrisisSyncClient <<control>> {
-    - handlers : Map<MessageType, List<ClientController>>
-    + register(type : MessageType, controller : ClientController) : void
-    + send(request : Message) : void
-    # handleMessageFromServer(msg : Object) : void
     # connectionClosed() : void
     # connectionException(exception : Exception) : void
   }
 
   class LoginClientController <<control>> {
     + login(username : String, password : String, host : String, port : int) : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 
   class EventClientController <<control>> {
@@ -471,7 +533,7 @@ package "client.control" {
     + createTask(eventId : int, name : String, durationMinutes : int, packageSpec : ResourcePackage, prerequisiteIds : List<Integer>) : void
     + updatePrerequisites(taskId : int, prerequisiteIds : List<Integer>) : void
     + cancelTask(taskId : int, confirmed : boolean) : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 
   class ReservationClientController <<control>> {
@@ -479,7 +541,7 @@ package "client.control" {
     + requestAutoAllocation(taskId : int, criterion : String) : void
     + requestReplacement(taskId : int, faultyEquipmentId : int) : void
     + loadAvailableResources() : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 
   class FieldClientController <<control>> {
@@ -487,7 +549,7 @@ package "client.control" {
     + reportMalfunction(equipmentId : int, description : String) : void
     + reportShiftStart(ready : boolean) : void
     + reportTaskCompletion(taskId : int) : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 
   class ResourcePoolClientController <<control>> {
@@ -495,7 +557,7 @@ package "client.control" {
     + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : void
     + transferEquipment(equipmentId : int, stationId : int) : void
     + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 
   class AdminClientController <<control>> {
@@ -504,13 +566,13 @@ package "client.control" {
     + searchEvents(from : LocalDate, to : LocalDate, type : EventType, status : EventStatus) : void
     + loadEventTimeline(eventId : int) : void
     + loadEventDetails(eventId : int) : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 
   class ReportClientController <<control>> {
     + requestReports(month : YearMonth) : void
     + viewReport(month : YearMonth, type : ReportType) : void
-    + handleResponse(response : Message) : void
+    + handleResponse(response : MessageEnvelope) : void
   }
 }
 
@@ -547,15 +609,16 @@ package "server.boundary" {
 package "server.control" {
 
   class CrisisSyncServer <<control>> {
-    # handleMessageFromClient(msg : Object, client : ConnectionToClient) : void
-    # clientConnected(client : ConnectionToClient) : void
-    # clientDisconnected(client : ConnectionToClient) : void
+    # onClientConnected(clientId : String, client : ConnectionToClient) : void
+    # onClientDisconnected(clientId : String, client : ConnectionToClient, reason : String) : void
     # serverStarted() : void
     # serverStopped() : void
-    + broadcast(msg : Message) : void
-    + sendToRole(msg : Message, role : UserRole) : void
-    - route(request : Message, client : ConnectionToClient) : void
-    - authorize(request : Message, client : ConnectionToClient) : boolean
+    + broadcast(msg : MessageEnvelope) : void
+    + sendToRole(msg : MessageEnvelope, role : UserRole) : void
+    + handle(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
+    - registerHandlers() : void
+    - route(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
+    - authorize(request : MessageEnvelope, client : ConnectionToClient) : boolean
   }
 
   package "admin" as server.control.admin {
@@ -687,8 +750,8 @@ package "server.control" {
     }
 
     interface ClientBroadcaster <<control>> {
-      + broadcast(msg : Message) : void
-      + sendToRole(msg : Message, role : UserRole) : void
+      + broadcast(msg : MessageEnvelope) : void
+      + sendToRole(msg : MessageEnvelope, role : UserRole) : void
     }
 
   }
@@ -801,13 +864,19 @@ ClientController "1" -- "0..*" ClientListener : notifies
 ' Relationships - OCSF network layer
 ' =====================================================================
 AbstractServer "1" o-- "0..*" ConnectionToClient : manages
-AbstractClient <|-- CrisisSyncClient
-CrisisSyncClient "1" -- "0..*" Message : sends
-CrisisSyncServer "1" -- "0..*" Message : receives
-AbstractServer <|-- CrisisSyncServer
+AbstractClient <|-- EnhancedClient
+EnhancedClient <|-- CrisisSyncClient
+AbstractServer <|-- EnhancedServer
+EnhancedServer <|-- CrisisSyncServer
+EnhancedServer "1" -- "1" ClientSessionManager : tracks clients in
+EnhancedServer "1" -- "0..*" RequestHandler : dispatches to
+ClientSessionManager "1" o-- "0..*" ConnectionToClient : groups
+CrisisSyncClient "1" -- "0..*" MessageEnvelope : sends
+CrisisSyncServer "1" -- "0..*" MessageEnvelope : receives
 Application <|-- ClientApp
 Application <|-- ServerApp
 ClientBroadcaster <|-- CrisisSyncServer
+RequestHandler <|-- CrisisSyncServer
 
 ClientController <|-- LoginClientController
 ClientController <|-- EventClientController
@@ -944,7 +1013,7 @@ end note
 
 note top of ServerMonitorListener
   <b>Design Pattern: Observer</b>
-  Subject: CrisisSyncServer (clientConnected / clientDisconnected).
+  Subject: CrisisSyncServer (onClientConnected / onClientDisconnected).
   Observer: ServerMonitorScreen, through ServerMonitorListener.
   Keeps server.control independent of server.boundary.
 end note
@@ -977,9 +1046,13 @@ end note
 ' =====================================================================
 ' [CrisisSyncServer]
 '   OCSF: client controllers reach server controllers only
-'   through CrisisSyncClient -> CrisisSyncServer with Message.
-'   route() picks the server controller by MessageType and
-'   replies to the requesting ConnectionToClient only;
+'   through CrisisSyncClient -> CrisisSyncServer with MessageEnvelope.
+'   CrisisSyncServer implements RequestHandler and registers itself
+'   (registerHandlers) for every MessageType; EnhancedServer
+'   (handleMessageFromClient, final) calls handle(), which authorizes
+'   and calls route() to pick the server controller by MessageType.
+'   The MessageEnvelope that handle() returns is sent by EnhancedServer
+'   to the requesting ConnectionToClient only;
 '   before routing, authorize() checks the session user (kept in
 '   ConnectionToClient info) with AuthenticationController.isAuthorized
 '   against the role each MessageType needs (e.g. only the dispatcher
@@ -1018,7 +1091,7 @@ end note
 '   through TaskManagementController, which delegates to
 '   ResourceAllocationController; it picks the replacement with
 '   AllocationStrategy.selectEquipment (excluding the faulty item).
-'   clientConnected / clientDisconnected
+'   onClientConnected / onClientDisconnected
 '   feed ServerMonitorScreen through ServerMonitorListener.
 
 @enduml

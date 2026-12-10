@@ -1,4 +1,4 @@
-package client.control;
+package client.boundary;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ConnectionInputEdgeCasesTest {
+class LoginScreenInputEdgeCasesTest {
 
     /**
      * Description: a host that is missing or made only of blank characters is not allowed.
@@ -20,7 +20,7 @@ class ConnectionInputEdgeCasesTest {
     @NullAndEmptySource
     @ValueSource(strings = {" ", "   ", "\t", "\n", " \t \n "})
     void blankHostIsRejected(String host) {
-        assertTrue(ConnectionInput.hostError(host).isPresent());
+        assertTrue(LoginScreen.hostError(host).isPresent());
     }
 
     /**
@@ -31,7 +31,7 @@ class ConnectionInputEdgeCasesTest {
     @ParameterizedTest
     @ValueSource(strings = {"my server", "my\tserver", "a\nb", "10.0.0. 5", " my server "})
     void hostWithWhitespaceInsideIsRejected(String host) {
-        assertTrue(ConnectionInput.hostError(host).isPresent());
+        assertTrue(LoginScreen.hostError(host).isPresent());
     }
 
     /**
@@ -44,7 +44,7 @@ class ConnectionInputEdgeCasesTest {
     @ValueSource(strings = {"localhost", "127.0.0.1", "192.168.1.20", "10.0.0.5", "crisis-server.lab",
             "server_1", "::1", "2001:db8::1", "\tserver\n"})
     void validHostIsAccepted(String host) {
-        assertTrue(ConnectionInput.hostError(host).isEmpty());
+        assertTrue(LoginScreen.hostError(host).isEmpty());
     }
 
     /**
@@ -56,7 +56,7 @@ class ConnectionInputEdgeCasesTest {
     @NullAndEmptySource
     @ValueSource(strings = {" ", "\t"})
     void blankPortIsRejected(String port) {
-        assertTrue(ConnectionInput.portError(port).isPresent());
+        assertTrue(LoginScreen.portError(port).isPresent());
     }
 
     /**
@@ -69,7 +69,7 @@ class ConnectionInputEdgeCasesTest {
     @ValueSource(strings = {"abc", "80a", "a80", "55 55", "1e3", "0x50", "80.0", "80,5", "-", "--5",
             "99999999999", "-99999999999"})
     void nonNumericOrHugePortIsRejected(String port) {
-        assertTrue(ConnectionInput.portError(port).isPresent());
+        assertTrue(LoginScreen.portError(port).isPresent());
     }
 
     /**
@@ -80,7 +80,7 @@ class ConnectionInputEdgeCasesTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "-5555", "65536", "65537", "100000", "2147483647", "-2147483648"})
     void portOutsideRangeIsRejected(String port) {
-        assertTrue(ConnectionInput.portError(port).isPresent());
+        assertTrue(LoginScreen.portError(port).isPresent());
     }
 
     /**
@@ -91,7 +91,7 @@ class ConnectionInputEdgeCasesTest {
     @ParameterizedTest
     @ValueSource(strings = {"1", "2", "80", "443", "5555", "8080", "49152", "65534", "65535"})
     void portInsideRangeIsAccepted(String port) {
-        assertTrue(ConnectionInput.portError(port).isEmpty());
+        assertTrue(LoginScreen.portError(port).isEmpty());
     }
 
     /**
@@ -101,8 +101,8 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void blankHostAndOutOfRangePortGiveDifferentMessages() {
-        String hostMessage = ConnectionInput.hostError("").orElseThrow();
-        String portMessage = ConnectionInput.portError("0").orElseThrow();
+        String hostMessage = LoginScreen.hostError("").orElseThrow();
+        String portMessage = LoginScreen.portError("0").orElseThrow();
         assertNotEquals(hostMessage, portMessage);
     }
 
@@ -113,7 +113,7 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void emptyPortMessageDiffersFromOutOfRangeMessage() {
-        assertNotEquals(ConnectionInput.portError("").orElseThrow(), ConnectionInput.portError("0").orElseThrow());
+        assertNotEquals(LoginScreen.portError("").orElseThrow(), LoginScreen.portError("0").orElseThrow());
     }
 
     /**
@@ -123,20 +123,20 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void rangeMessageStatesTheLimits() {
-        String message = ConnectionInput.portError("65536").orElseThrow();
-        assertTrue(message.contains(String.valueOf(ConnectionInput.MIN_PORT)));
-        assertTrue(message.contains(String.valueOf(ConnectionInput.MAX_PORT)));
+        String message = LoginScreen.portError("65536").orElseThrow();
+        assertTrue(message.contains(String.valueOf(LoginScreen.MIN_PORT)));
+        assertTrue(message.contains(String.valueOf(LoginScreen.MAX_PORT)));
     }
 
     /**
      * Description: the limit constants match the TCP port range.
-     * Input: ConnectionInput.MIN_PORT and ConnectionInput.MAX_PORT.
+     * Input: LoginScreen.MIN_PORT and LoginScreen.MAX_PORT.
      * Expected: 1 and 65535.
      */
     @Test
     void rangeConstantsAreTheTcpPortRange() {
-        assertEquals(1, ConnectionInput.MIN_PORT);
-        assertEquals(65535, ConnectionInput.MAX_PORT);
+        assertEquals(1, LoginScreen.MIN_PORT);
+        assertEquals(65535, LoginScreen.MAX_PORT);
     }
 
     /**
@@ -146,8 +146,8 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void firstErrorIsEmptyWhenBothAreValid() {
-        assertTrue(ConnectionInput.firstError("localhost", "1").isEmpty());
-        assertTrue(ConnectionInput.firstError("192.168.1.20", "65535").isEmpty());
+        assertTrue(LoginScreen.firstError("localhost", "1").isEmpty());
+        assertTrue(LoginScreen.firstError("192.168.1.20", "65535").isEmpty());
     }
 
     /**
@@ -157,8 +157,8 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void firstErrorReportsTheHostWhenBothAreBad() {
-        assertEquals(ConnectionInput.hostError(null).orElseThrow(), ConnectionInput.firstError(null, null).orElseThrow());
-        assertEquals(ConnectionInput.hostError("a b").orElseThrow(), ConnectionInput.firstError("a b", "0").orElseThrow());
+        assertEquals(LoginScreen.hostError(null).orElseThrow(), LoginScreen.firstError(null, null).orElseThrow());
+        assertEquals(LoginScreen.hostError("a b").orElseThrow(), LoginScreen.firstError("a b", "0").orElseThrow());
     }
 
     /**
@@ -168,8 +168,8 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void firstErrorReportsThePortWhenOnlyThePortIsBad() {
-        assertEquals(ConnectionInput.portError("65536").orElseThrow(), ConnectionInput.firstError("host", "65536").orElseThrow());
-        assertEquals(ConnectionInput.portError(null).orElseThrow(), ConnectionInput.firstError("host", null).orElseThrow());
+        assertEquals(LoginScreen.portError("65536").orElseThrow(), LoginScreen.firstError("host", "65536").orElseThrow());
+        assertEquals(LoginScreen.portError(null).orElseThrow(), LoginScreen.firstError("host", null).orElseThrow());
     }
 
     /**
@@ -179,9 +179,9 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void parsePortHandlesTheLimitsAndSurroundingSpaces() {
-        assertEquals(1, ConnectionInput.parsePort("1"));
-        assertEquals(65535, ConnectionInput.parsePort("65535"));
-        assertEquals(8080, ConnectionInput.parsePort("\t8080\n"));
+        assertEquals(1, LoginScreen.parsePort("1"));
+        assertEquals(65535, LoginScreen.parsePort("65535"));
+        assertEquals(8080, LoginScreen.parsePort("\t8080\n"));
     }
 
     /**
@@ -191,10 +191,10 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void anyPortThatPassesTheCheckCanBeParsed() {
-        for (int port = ConnectionInput.MIN_PORT; port <= ConnectionInput.MAX_PORT; port++) {
+        for (int port = LoginScreen.MIN_PORT; port <= LoginScreen.MAX_PORT; port++) {
             String text = String.valueOf(port);
-            assertTrue(ConnectionInput.portError(text).isEmpty(), text);
-            assertEquals(port, ConnectionInput.parsePort(text));
+            assertTrue(LoginScreen.portError(text).isEmpty(), text);
+            assertEquals(port, LoginScreen.parsePort(text));
         }
     }
 
@@ -205,7 +205,7 @@ class ConnectionInputEdgeCasesTest {
      */
     @Test
     void everyPortJustOutsideTheRangeIsRejected() {
-        assertTrue(ConnectionInput.portError(String.valueOf(ConnectionInput.MIN_PORT - 1)).isPresent());
-        assertTrue(ConnectionInput.portError(String.valueOf(ConnectionInput.MAX_PORT + 1)).isPresent());
+        assertTrue(LoginScreen.portError(String.valueOf(LoginScreen.MIN_PORT - 1)).isPresent());
+        assertTrue(LoginScreen.portError(String.valueOf(LoginScreen.MAX_PORT + 1)).isPresent());
     }
 }

@@ -1,4 +1,4 @@
-package ocsf.ocsfplus.protocol;
+package ocsfplus.protocol;
 
 /**
  * Standard response statuses returned inside MessageEnvelope.

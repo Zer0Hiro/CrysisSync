@@ -1,6 +1,6 @@
 package client.control;
 
-import ocsf.ocsfplus.server.EnhancedServer;
+import ocsfplus.server.EnhancedServer;
 
 import java.io.IOException;
 
