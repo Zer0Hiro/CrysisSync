@@ -8,7 +8,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
@@ -17,10 +16,10 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * First screen (class_ecb): the user types a user name, password, server host and port.
- * Checks host and port, shows the problem in the error label, and passes valid input to
- * LoginClientController. User name and password are not checked yet (no LOGIN message
- * on the server before CS-21).
+ * First screen (class_ecb): the user types the server host and port (Task2 B.1).
+ * Checks them, shows the problem in the error label, and passes valid input to
+ * LoginClientController. User name and password come back with CS-33; class_ecb shows
+ * that final version.
  */
 public class LoginScreen extends VBox implements ClientListener {
 
@@ -28,8 +27,6 @@ public class LoginScreen extends VBox implements ClientListener {
     static final int MAX_PORT = 65535;
 
     private final LoginClientController controller;
-    private final TextField usernameField = new TextField();
-    private final PasswordField passwordField = new PasswordField();
     private final TextField hostField = new TextField();
     private final TextField portField = new TextField();
     private final Button loginButton = new Button("Log in");
@@ -48,8 +45,6 @@ public class LoginScreen extends VBox implements ClientListener {
         Label title = new Label("Log in to CrisisSync");
         title.getStyleClass().add("title-3");
 
-        usernameField.setPromptText("Username");
-        passwordField.setPromptText("Password");
         hostField.setPromptText("Server host or IP address");
         portField.setPromptText("Port");
 
@@ -57,10 +52,8 @@ public class LoginScreen extends VBox implements ClientListener {
         form.setHgap(8);
         form.setVgap(8);
         form.setAlignment(Pos.CENTER);
-        form.addRow(0, new Label("Username"), usernameField);
-        form.addRow(1, new Label("Password"), passwordField);
-        form.addRow(2, new Label("Host"), hostField);
-        form.addRow(3, new Label("Port"), portField);
+        form.addRow(0, new Label("Host"), hostField);
+        form.addRow(1, new Label("Port"), portField);
 
         errorLabel.getStyleClass().add("danger");
         errorLabel.setWrapText(true);
@@ -82,7 +75,7 @@ public class LoginScreen extends VBox implements ClientListener {
         }
         clearError();
         setBusy(true);
-        controller.login(usernameField.getText().strip(), passwordField.getText(), host.strip(), parsePort(port));
+        controller.login(host.strip(), parsePort(port));
     }
 
     /** Called with the connection once logging in succeeds. */
@@ -96,16 +89,11 @@ public class LoginScreen extends VBox implements ClientListener {
         errorLabel.setManaged(true);
     }
 
-    public void clearPassword() {
-        passwordField.clear();
-    }
-
     @Override
     public void onServerResponse(Object response) {
         if (response instanceof CrisisSyncClient client) {
             onFxThread(() -> {
                 setBusy(false);
-                clearPassword();
                 if (onLoggedIn != null) {
                     onLoggedIn.accept(client);
                 }
@@ -123,8 +111,6 @@ public class LoginScreen extends VBox implements ClientListener {
 
     /** While connecting: locks the form and shows "Connecting...". */
     void setBusy(boolean busy) {
-        usernameField.setDisable(busy);
-        passwordField.setDisable(busy);
         hostField.setDisable(busy);
         portField.setDisable(busy);
         loginButton.setDisable(busy);

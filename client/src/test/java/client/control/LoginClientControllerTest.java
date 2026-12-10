@@ -73,7 +73,7 @@ class LoginClientControllerTest {
 
     /**
      * Description: the host and port typed by the user are the ones the connection is made with.
-     * Input: login("user", "pw", "192.168.1.20", 5555) with a factory that records its arguments.
+     * Input: login("192.168.1.20", 5555) with a factory that records its arguments.
      * Expected: the factory was called with "192.168.1.20" and 5555.
      */
     @Test
@@ -84,7 +84,7 @@ class LoginClientControllerTest {
             return new StubClient(null);
         });
         Screen screen = listenTo(controller);
-        controller.login("user", "pw", "192.168.1.20", 5555);
+        controller.login("192.168.1.20", 5555);
         screen.next();
         assertEquals("192.168.1.20:5555", seen.get());
     }
@@ -99,14 +99,14 @@ class LoginClientControllerTest {
         StubClient stub = new StubClient(null);
         LoginClientController controller = new LoginClientController((host, port) -> stub);
         Screen screen = listenTo(controller);
-        controller.login("user", "pw", "host", 1);
+        controller.login("host", 1);
         assertSame(stub, screen.next());
         assertNull(screen.reports.poll());
     }
 
     /**
      * Description: when the server cannot be reached the screen is told why.
-     * Input: login("user", "pw", "10.0.0.5", 5555) with a client whose connect() throws an IOException.
+     * Input: login("10.0.0.5", 5555) with a client whose connect() throws an IOException.
      * Expected: showError("Cannot connect to 10.0.0.5:5555") and no response.
      */
     @Test
@@ -114,7 +114,7 @@ class LoginClientControllerTest {
         LoginClientController controller =
                 new LoginClientController((host, port) -> new StubClient(new IOException("refused")));
         Screen screen = listenTo(controller);
-        controller.login("user", "pw", "10.0.0.5", 5555);
+        controller.login("10.0.0.5", 5555);
         assertEquals("error: Cannot connect to 10.0.0.5:5555", screen.next());
         assertNull(screen.reports.poll());
     }
@@ -129,7 +129,7 @@ class LoginClientControllerTest {
         StubClient stub = new StubClient(null);
         LoginClientController controller = new LoginClientController((host, port) -> stub);
         Screen screen = listenTo(controller);
-        controller.login("user", "pw", "host", 1);
+        controller.login("host", 1);
         screen.next();
         assertNotEquals(Thread.currentThread(), stub.connectedOn.get());
         assertEquals("client-login", stub.connectedOn.get().getName());
@@ -154,7 +154,7 @@ class LoginClientControllerTest {
             }
         });
         Screen screen = listenTo(controller);
-        controller.login("user", "pw", "host", 1);
+        controller.login("host", 1);
         assertNull(screen.reports.poll());
         release.countDown();
         assertInstanceOf(CrisisSyncClient.class, screen.next());
@@ -170,7 +170,7 @@ class LoginClientControllerTest {
         int port = freePort();
         LoginClientController controller = new LoginClientController();
         Screen screen = listenTo(controller);
-        controller.login("user", "pw", "127.0.0.1", port);
+        controller.login("127.0.0.1", port);
         assertEquals("error: Cannot connect to 127.0.0.1:" + port, screen.next());
     }
 
@@ -187,7 +187,7 @@ class LoginClientControllerTest {
         try {
             LoginClientController controller = new LoginClientController();
             Screen screen = listenTo(controller);
-            controller.login("user", "pw", "127.0.0.1", port);
+            controller.login("127.0.0.1", port);
             CrisisSyncClient client = assertInstanceOf(CrisisSyncClient.class, screen.next());
             assertTrue(client.isConnected());
             client.disconnect();

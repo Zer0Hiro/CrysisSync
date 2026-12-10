@@ -24,9 +24,9 @@ public class LoginClientController extends ClientController {
     /**
      * Connects on a background thread, so the screen does not freeze. Listeners get the
      * connected CrisisSyncClient through onServerResponse, or "Cannot connect to host:port"
-     * through showError. User name and password are not sent yet: LOGIN comes with CS-21.
+     * through showError. User name and password come back with CS-33.
      */
-    public void login(String username, String password, String host, int port) {
+    public void login(String host, int port) {
         Thread thread = new Thread(() -> {
             CrisisSyncClient client = clientFactory.apply(host, port);
             try {
