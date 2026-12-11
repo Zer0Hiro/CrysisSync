@@ -1,9 +1,9 @@
-package ocsf.ocsfplus;
+package ocsfplus;
 
-import ocsf.ocsfplus.client.EnhancedClient;
-import ocsf.ocsfplus.protocol.MessageEnvelope;
-import ocsf.ocsfplus.protocol.ResponseStatus;
-import ocsf.ocsfplus.server.EnhancedServer;
+import ocsfplus.client.EnhancedClient;
+import ocsfplus.protocol.MessageEnvelope;
+import ocsfplus.protocol.ResponseStatus;
+import ocsfplus.server.EnhancedServer;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;

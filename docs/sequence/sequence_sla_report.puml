@@ -39,11 +39,11 @@ hide footbox
 actor "admin : User" as admin
 boundary "screen : ReportsScreen" as screen
 control "reportCtrl : ReportClientController" as reportCtrl
-entity "request : Message" as request
+entity "request : MessageEnvelope" as request
 control "client : CrisisSyncClient" as client
 participant "conn : ConnectionToClient" as conn
 control "server : CrisisSyncServer" as server
-entity "reply : Message" as reply
+entity "reply : MessageEnvelope" as reply
 control "auth : AuthenticationController" as auth
 boundary "scheduler : MonthlyReportScheduler" as scheduler
 control "reportController : ReportController" as reportController
@@ -167,12 +167,13 @@ else administrator requests a report for a chosen past month (REQ-25)
   reportCtrl -> reportCtrl : sendRequest(type, payload)
   reportCtrl -> request ** : <<create>>
   note right of request
-    type = REQUEST_REPORTS
+    action = REQUEST_REPORTS
     payload = month
   end note
-  reportCtrl -> client ++ : send(request)
+  reportCtrl -> client ++ : sendRequest(action, payload)
   client -> client : sendToServer(msg)
   client ->> server ++ : handleMessageFromClient(msg, client)
+  server -> server : handle(request, client)
   note right of client : OCSF socket over TLS 1.3 (REQ-20)
   client --> reportCtrl --
   reportCtrl --> screen --
@@ -184,14 +185,14 @@ else administrator requests a report for a chosen past month (REQ-25)
   server -> reply ** : <<create>>
 
   alt not an authenticated System Administrator (REQ-30)
-    note right of reply : error = "Access denied"
+    note right of reply : status = ERROR, errorMessage = "Access denied"
   else authorized
     server -> server : route(request, client)
     server -> reportController ++ : generateOnDemand(month, requester)
     reportController -> reportController : isCompletedMonth(month)
     alt month has not ended (REQ-26)
       reportController --> server : rejected
-      note right of reply : error = "Month has not ended"
+      note right of reply : status = BAD_REQUEST, errorMessage = "Month has not ended"
     else month has ended
       reportController -> slaGen ++ : generate(month)
       note right of slaGen
@@ -230,12 +231,13 @@ else administrator views stored reports (REQ-27)
     screen -> reportCtrl ++ : viewReport(month, type)
     reportCtrl -> reportCtrl : sendRequest(type, payload)
     note right of reportCtrl
-      New Message: type = VIEW_REPORT,
+      New MessageEnvelope: action = VIEW_REPORT,
       payload = month and report type
     end note
-    reportCtrl -> client ++ : send(request)
+    reportCtrl -> client ++ : sendRequest(action, payload)
     client -> client : sendToServer(msg)
     client ->> server ++ : handleMessageFromClient(msg, client)
+    server -> server : handle(request, client)
     client --> reportCtrl --
     reportCtrl --> screen --
     deactivate screen
