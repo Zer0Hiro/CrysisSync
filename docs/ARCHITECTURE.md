@@ -106,6 +106,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | NotificationController                      | control     |
 | AuditLogController                          | control     |
 | ServerMonitorListener (interface)           | control     |
+| LogType                                     | enumeration |
 | ClientBroadcaster (interface)               | control     |
 | **Server (server.dao)**                     |             |
 | DBConnector                                 | control     |
@@ -177,6 +178,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   `ServerApp` starts `CrisisSyncServer` and opens `ServerMonitorScreen`. They
   hold no business logic. Only `Application` is drawn from JavaFX (grey, no
   stereotype, like OCSF); widgets and loaders depend on the implementation.
+  Every screen is an FXML layout with a controller class (see section 2.5).
 
 ### 2.4 Request Flow
 
@@ -198,6 +200,35 @@ resource package manually.
    `ClientListener`.
 6. On success, `NotificationController` broadcasts `TASK_UPDATED` and
    `RESOURCE_UPDATED` to all clients through `ClientBroadcaster` (REQ-17).
+
+### 2.5 Screens (FXML)
+
+Every JavaFX screen, on the client and on the server, is made of two files
+with the same name:
+
+| File                                              | Holds                                    | Edited with  |
+|---------------------------------------------------|------------------------------------------|--------------|
+| `src/main/resources/<package>/<Name>Screen.fxml`  | The layout: controls, sizes, style classes | Scene Builder |
+| `src/main/java/<package>/<Name>Screen.java`       | The FXML controller: `@FXML` fields, `initialize()`, event handlers, cell factories | IntelliJ |
+
+Example: `server/src/main/resources/server/boundary/ServerMonitorScreen.fxml`
+and `server/src/main/java/server/boundary/ServerMonitorScreen.java`.
+
+- The FXML names its controller with `fx:controller`, and the controller is
+  the `<<boundary>>` class of the class diagram (for example
+  `ServerMonitorScreen`). A JavaFX "controller" is UI code, so it stays in
+  `client.boundary` / `server.boundary`; it is not a `<<control>>` class.
+- The app loads a screen with `FXMLLoader` and gets the controller with
+  `loader.getController()`; the controller implements the listener interface
+  (`ClientListener` / `ServerMonitorListener`) that the control side calls.
+- No layout code in Java: controls, sizes and spacing go in the FXML. Java
+  only fills the controls with data and handles events.
+- Styling is AtlantaFX: `ClientApp` / `ServerApp` set the theme (PrimerLight),
+  and the FXML uses AtlantaFX style classes (`title-4`, `striped`,
+  `elevated-1`, ...) and controls (`Card`, `Spacer`).
+- Scene Builder setup: import the AtlantaFX jar (Library > JAR/FXML Manager)
+  so `Card` and `Spacer` appear. The theme is set in code, so Scene
+  Builder's preview looks plainer than the running app.
 
 ## 3. UML Diagrams
 

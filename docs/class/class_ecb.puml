@@ -524,8 +524,10 @@ package "server.boundary" {
   }
 
   class ServerMonitorScreen <<boundary>> {
+    + showServerAddress(ip : String, port : int) : void
     + updateClientStatus(host : String, ip : String, status : String) : void
     + appendLog(entry : String) : void
+    + appendLog(type : LogType, entry : String) : void
   }
 
   class MonthlyReportScheduler <<boundary>> {
@@ -682,8 +684,21 @@ package "server.control" {
     }
 
     interface ServerMonitorListener <<control>> {
+      + {static} CONNECTED : String = "CONNECTED"
+      + {static} DISCONNECTED : String = "DISCONNECTED"
       + updateClientStatus(host : String, ip : String, status : String) : void
       + appendLog(entry : String) : void
+      + appendLog(type : LogType, entry : String) : void
+    }
+
+    enum LogType {
+      REQUEST
+      SELECT
+      UPDATE
+      LOCK
+      BLOCKED
+      BROADCAST
+      INFO
     }
 
     interface ClientBroadcaster <<control>> {
