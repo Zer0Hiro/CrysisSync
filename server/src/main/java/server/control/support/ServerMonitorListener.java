@@ -8,14 +8,24 @@ package server.control.support;
  */
 public interface ServerMonitorListener {
 
-    /** Status value of a connected client. */
-    String CONNECTED = "CONNECTED";
+    /** Connection state of a client, shown in the monitor's clients table. */
+    enum ClientStatus {
+        /** The client is connected. */
+        CONNECTED,
+        /** The client dropped or logged out. */
+        DISCONNECTED
+    }
 
-    /** Status value of a client that dropped. */
-    String DISCONNECTED = "DISCONNECTED";
-
-    /** Adds the client to the monitor, or updates its status if it is already there. */
-    void updateClientStatus(String host, String ip, String status);
+    /**
+     * Adds the client to the monitor, or updates its status if it is already there.
+     *
+     * @param clientId the OCSF+ client id (ClientSessionManager), unique per connection,
+     *                 so several clients on one PC get separate rows
+     * @param ip       the client's IP address
+     * @param host     the client's host name
+     * @param status   CONNECTED or DISCONNECTED
+     */
+    void updateClientStatus(String clientId, String ip, String host, ClientStatus status);
 
     /** Records one plain log line (type INFO). */
     void appendLog(String entry);

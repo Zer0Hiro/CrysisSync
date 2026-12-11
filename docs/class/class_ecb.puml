@@ -587,7 +587,7 @@ package "server.boundary" {
 
   class ServerMonitorScreen <<boundary>> {
     + showServerAddress(ip : String, port : int) : void
-    + updateClientStatus(host : String, ip : String, status : String) : void
+    + updateClientStatus(clientId : String, ip : String, host : String, status : ClientStatus) : void
     + appendLog(entry : String) : void
     + appendLog(type : LogType, entry : String) : void
   }
@@ -747,9 +747,7 @@ package "server.control" {
     }
 
     interface ServerMonitorListener <<control>> {
-      + {static} CONNECTED : String = "CONNECTED"
-      + {static} DISCONNECTED : String = "DISCONNECTED"
-      + updateClientStatus(host : String, ip : String, status : String) : void
+      + updateClientStatus(clientId : String, ip : String, host : String, status : ClientStatus) : void
       + appendLog(entry : String) : void
       + appendLog(type : LogType, entry : String) : void
     }
@@ -762,6 +760,12 @@ package "server.control" {
       BLOCKED
       BROADCAST
       INFO
+    }
+
+    ' nested in ServerMonitorListener (ServerMonitorListener.ClientStatus)
+    enum ClientStatus {
+      CONNECTED
+      DISCONNECTED
     }
 
     interface ClientBroadcaster <<control>> {
@@ -917,6 +921,7 @@ CrisisSyncServer "1" -- "0..1" ServerMonitorListener : reports clients to
 MonthlyReportScheduler "1" -- "1" ReportController : triggers
 SettlementService <|-- MockSettlementAdapter
 ServerMonitorListener <|-- ServerMonitorScreen
+ServerMonitorListener +-- ClientStatus
 AuditLogController "1" -- "0..1" ServerMonitorListener : notifies
 
 ' =====================================================================

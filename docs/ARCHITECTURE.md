@@ -106,6 +106,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | AuditLogController                          | control     |
 | ServerMonitorListener (interface)           | control     |
 | LogType                                     | enumeration |
+| ServerMonitorListener.ClientStatus (nested) | enumeration |
 | ClientBroadcaster (interface)               | control     |
 | **Server (server.dao)**                     |             |
 | DBConnector                                 | control     |

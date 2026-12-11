@@ -7,7 +7,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 import server.control.support.LogType;
-import server.control.support.ServerMonitorListener;
+import server.control.support.ServerMonitorListener.ClientStatus;
 
 import java.io.IOException;
 
@@ -31,8 +31,14 @@ public class ServerApp extends Application {
         loadDummyData(monitor);
 
         stage.setTitle("CrisisSync Server");
-        stage.setScene(new Scene(root));
+        Scene scene = new Scene(root);
+        stage.setScene(scene);
         stage.show();
+
+        // Don't let the window shrink below the layout's minimum (the FXML minHeights),
+        // so the log never collapses to just its scrollbar.
+        stage.setMinWidth(stage.getWidth() - scene.getWidth() + root.minWidth(-1));
+        stage.setMinHeight(stage.getHeight() - scene.getHeight() + root.minHeight(-1));
     }
 
     // ---------------------------------------------------------------------
@@ -46,15 +52,18 @@ public class ServerApp extends Application {
         monitor.appendLog(LogType.INFO, "Connected to MySQL schema crisissync_proto");
         monitor.appendLog(LogType.INFO, "Server listening on port 5555");
 
-        // Dummy step 1: 3 clients connect; one drops and reconnects
-        monitor.updateClientStatus("dispatch-pc-1", "192.168.1.11", ServerMonitorListener.CONNECTED);
-        monitor.updateClientStatus("dispatch-pc-2", "192.168.1.12", ServerMonitorListener.CONNECTED);
-        monitor.updateClientStatus("logistics-pc-3", "192.168.1.13", ServerMonitorListener.CONNECTED);
-        monitor.appendLog(LogType.INFO, "dispatch-pc-1 (192.168.1.11) connected");
-        monitor.appendLog(LogType.INFO, "dispatch-pc-2 (192.168.1.12) connected");
-        monitor.appendLog(LogType.INFO, "logistics-pc-3 (192.168.1.13) connected");
-        monitor.appendLog(LogType.INFO, "logistics-pc-3 (192.168.1.13) disconnected");
-        monitor.appendLog(LogType.INFO, "logistics-pc-3 (192.168.1.13) reconnected");
+        // Dummy step 1: 3 clients connect; one drops and reconnects.
+        // OCSF+ gives the reconnect a new id (CLIENT-4); the screen reuses its old row.
+        monitor.updateClientStatus("CLIENT-1", "192.168.1.11", "dispatch-pc-1", ClientStatus.CONNECTED);
+        monitor.updateClientStatus("CLIENT-2", "192.168.1.12", "dispatch-pc-2", ClientStatus.CONNECTED);
+        monitor.updateClientStatus("CLIENT-3", "192.168.1.13", "logistics-pc-3", ClientStatus.CONNECTED);
+        monitor.appendLog(LogType.INFO, "CLIENT-1 dispatch-pc-1 (192.168.1.11) connected");
+        monitor.appendLog(LogType.INFO, "CLIENT-2 dispatch-pc-2 (192.168.1.12) connected");
+        monitor.appendLog(LogType.INFO, "CLIENT-3 logistics-pc-3 (192.168.1.13) connected");
+        monitor.updateClientStatus("CLIENT-3", "192.168.1.13", "logistics-pc-3", ClientStatus.DISCONNECTED);
+        monitor.appendLog(LogType.INFO, "CLIENT-3 logistics-pc-3 (192.168.1.13) disconnected");
+        monitor.updateClientStatus("CLIENT-4", "192.168.1.13", "logistics-pc-3", ClientStatus.CONNECTED);
+        monitor.appendLog(LogType.INFO, "CLIENT-4 logistics-pc-3 (192.168.1.13) reconnected");
 
         // Dummy step 2 (READ): a client loads the equipment table
         monitor.appendLog(LogType.REQUEST, "dispatch-pc-1: load equipment");
@@ -76,8 +85,8 @@ public class ServerApp extends Application {
         monitor.appendLog(LogType.BROADCAST, "Equipment 101 sent to 3 clients");
 
         // Dummy: a client closes, so both statuses show in the table
-        monitor.updateClientStatus("logistics-pc-3", "192.168.1.13", ServerMonitorListener.DISCONNECTED);
-        monitor.appendLog(LogType.INFO, "logistics-pc-3 (192.168.1.13) disconnected");
+        monitor.updateClientStatus("CLIENT-4", "192.168.1.13", "logistics-pc-3", ClientStatus.DISCONNECTED);
+        monitor.appendLog(LogType.INFO, "CLIENT-4 logistics-pc-3 (192.168.1.13) disconnected");
     }
     // ----------------------------- END DUMMY DATA -------------------------
 
