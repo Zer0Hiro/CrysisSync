@@ -799,7 +799,7 @@ package "server.dao" {
   class ResourceDAO <<control>> {
     + reservePackage(taskId : int, resourceIds : List<Integer>) : boolean
     + releaseByTask(taskId : int) : void
-    + updateStatus(resourceId : int, status : ResourceStatus) : void
+    + updateStatus(resourceId : int, status : ResourceStatus, stationId : int) : boolean
     + findNearestAvailableEquipment(type : EquipmentType, latitude : double, longitude : double, excludedIds : List<Integer>) : List<Equipment>
     + findNearestAvailableCrew(role : CrewRole, latitude : double, longitude : double, excludedIds : List<Integer>) : List<CrewMember>
     + findReservationsIn(month : YearMonth) : List<ResourceReservation>
