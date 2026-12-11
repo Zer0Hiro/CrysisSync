@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Server monitor screen (Task 2, Part B.3). Layout only; the code is in
+  server.boundary.ServerMonitorScreen (the fx:controller).
+  Scene Builder: import the AtlantaFX jar (Library > JAR/FXML Manager) to see
+  Card and Spacer. The PrimerLight theme is set by ServerApp, so Scene Builder's
+  preview looks plainer than the running app.
+-->
+
+<?import atlantafx.base.controls.Card?>
+<?import atlantafx.base.controls.Spacer?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="server.boundary.ServerMonitorScreen"
+      spacing="12" styleClass="bg-subtle" prefWidth="800" prefHeight="760">
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16"/>
+    </padding>
+
+    <!-- Header: title, server address (clients type it at login), live connected count -->
+    <HBox alignment="CENTER_LEFT" spacing="8">
+        <VBox spacing="2">
+            <Label text="CrisisSync Server" styleClass="title-2"/>
+            <Label fx:id="serverAddress" text="Server not started" styleClass="text-muted"/>
+        </VBox>
+        <Spacer/>
+        <Label fx:id="connectedCount" styleClass="text-muted"/>
+    </HBox>
+
+    <!-- Connected clients: IP, host name, status -->
+    <Card styleClass="elevated-1">
+        <header>
+            <Label text="Connected clients" styleClass="title-4"/>
+        </header>
+        <subHeader>
+            <Label text="Updates as soon as a client connects or drops" styleClass="text-small,text-muted"/>
+        </subHeader>
+        <body>
+            <!-- header row + 3 clients; minHeight keeps it from being squeezed -->
+            <TableView fx:id="clientTable" styleClass="striped,edge-to-edge"
+                       fixedCellSize="34" minHeight="148" prefHeight="148">
+                <columnResizePolicy>
+                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
+                </columnResizePolicy>
+                <placeholder>
+                    <Label text="No clients yet"/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="idCol" text="Client"/>
+                    <TableColumn fx:id="ipCol" text="IP"/>
+                    <TableColumn fx:id="hostCol" text="Host name"/>
+                    <TableColumn fx:id="statusCol" text="Status"/>
+                </columns>
+            </TableView>
+        </body>
+    </Card>
+
+    <!-- Audit & concurrency log: requests, SELECT / UPDATE, lock won, blocked, broadcasts -->
+    <Card styleClass="elevated-1" VBox.vgrow="ALWAYS">
+        <header>
+            <Label text="Audit &amp; Concurrency Log" styleClass="title-4"/>
+        </header>
+        <subHeader>
+            <Label text="Every request and query; which client won the lock and which were blocked" styleClass="text-small,text-muted"/>
+        </subHeader>
+        <body>
+            <!-- minHeight keeps the log readable when the window is short -->
+            <TableView fx:id="logTable" styleClass="striped,edge-to-edge,dense" VBox.vgrow="ALWAYS"
+                       minHeight="200">
+                <columnResizePolicy>
+                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
+                </columnResizePolicy>
+                <placeholder>
+                    <Label text="No requests yet"/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="timeCol" text="Time" minWidth="80" maxWidth="80" sortable="false"/>
+                    <!-- fits the longest type, BROADCAST -->
+                    <TableColumn fx:id="typeCol" text="Type" minWidth="110" maxWidth="110" sortable="false"/>
+                    <TableColumn fx:id="messageCol" text="Message" sortable="false"/>
+                </columns>
+            </TableView>
+        </body>
+    </Card>
+</VBox>
