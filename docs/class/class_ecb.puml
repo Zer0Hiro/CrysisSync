@@ -554,7 +554,8 @@ package "client.control" {
 
   class ResourcePoolClientController <<control>> {
     + loadPool() : void
-    + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : void
+    + statusChoices() : List<String>
+    + updateEquipmentStatus(equipmentId : int, status : String, stationId : int) : void
     + transferEquipment(equipmentId : int, stationId : int) : void
     + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
     + handleResponse(response : MessageEnvelope) : void
@@ -696,7 +697,7 @@ package "server.control" {
     }
 
     class ResourcePoolController <<control>> {
-      + updateEquipmentStatus(equipmentId : int, status : ResourceStatus) : boolean
+      + updateEquipmentStatus(equipmentId : int, status : ResourceStatus, stationId : int) : boolean
       + transferEquipment(equipmentId : int, stationId : int) : boolean
       + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : boolean
       + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean

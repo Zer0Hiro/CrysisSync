@@ -1,8 +1,9 @@
 package client.boundary;
 
 import client.control.ResourcePoolClientController;
-import common.entity.resource.ResourceStatus;
 import javafx.application.Platform;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -34,9 +35,10 @@ class ResourcePoolScreenTest {
 
     private static final String SEEDED = "2026-12-09 10:00";
 
+    private Parent root;
     private ResourcePoolScreen screen;
     private TableView<List<String>> table;
-    private ComboBox<ResourceStatus> statusBox;
+    private ComboBox<String> statusBox;
     private TextField stationField;
     private Button updateButton;
     private Label errorLabel;
@@ -57,12 +59,15 @@ class ResourcePoolScreenTest {
     void buildScreen() throws Exception {
         callFx(() -> {
             Clock clock = Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC);
-            screen = new ResourcePoolScreen(new ResourcePoolClientController(clock));
-            table = (TableView<List<String>>) screen.lookup(".table-view");
-            statusBox = (ComboBox<ResourceStatus>) screen.lookup(".combo-box");
-            stationField = (TextField) screen.lookup(".text-field");
-            updateButton = (Button) screen.lookup(".button");
-            errorLabel = (Label) screen.lookup(".danger");
+            FXMLLoader loader = new FXMLLoader(ResourcePoolScreen.class.getResource(ResourcePoolScreen.FXML));
+            root = loader.load();
+            screen = loader.getController();
+            screen.setController(new ResourcePoolClientController(clock));
+            table = (TableView<List<String>>) root.lookup(".table-view");
+            statusBox = (ComboBox<String>) root.lookup(".combo-box");
+            stationField = (TextField) root.lookup(".text-field");
+            updateButton = (Button) root.lookup(".button");
+            errorLabel = (Label) root.lookup(".danger");
             return null;
         });
     }
@@ -96,9 +101,8 @@ class ResourcePoolScreenTest {
      */
     @Test
     void statusBoxOffersTheThreeStatuses() throws Exception {
-        List<String> shown = callFx(() -> statusBox.getItems().stream()
-                .map(status -> statusBox.getConverter().toString(status)).toList());
-        assertEquals(List.of("Available", "Reserved", "OutOfService"), shown);
+        assertEquals(List.of("Available", "Reserved", "OutOfService"),
+                callFx(() -> List.copyOf(statusBox.getItems())));
     }
 
     /**
@@ -116,12 +120,12 @@ class ResourcePoolScreenTest {
     /**
      * Description: selecting a row fills the form with its status and station.
      * Input: select the third row (103, OutOfService, station 2).
-     * Expected: status box OUT_OF_SERVICE, station field "2", Update enabled.
+     * Expected: status box "OutOfService", station field "2", Update enabled.
      */
     @Test
     void selectingARowFillsTheForm() throws Exception {
         select(2);
-        assertEquals(ResourceStatus.OUT_OF_SERVICE, callFx(statusBox::getValue));
+        assertEquals("OutOfService", callFx(statusBox::getValue));
         assertEquals("2", callFx(stationField::getText));
         assertFalse(callFx(updateButton::isDisabled));
     }
@@ -133,27 +137,27 @@ class ResourcePoolScreenTest {
      */
     @Test
     void screenHasOneUpdateButton() throws Exception {
-        assertEquals(1, callFx(() -> screen.lookupAll(".button").size()));
+        assertEquals(1, callFx(() -> root.lookupAll(".button").size()));
         assertEquals("Update", callFx(updateButton::getText));
     }
 
     /**
      * Description: Update saves the chosen status and station together and keeps the item selected.
-     * Input: select row 101, choose RESERVED, type station " 7 ", press Update.
+     * Input: select row 101, choose "Reserved", type station " 7 ", press Update.
      * Expected: row 101 shows Reserved at station 7, is still selected, and the form shows the same.
      */
     @Test
     void updateSavesStatusAndStation() throws Exception {
         select(0);
         callFx(() -> {
-            statusBox.setValue(ResourceStatus.RESERVED);
+            statusBox.setValue("Reserved");
             stationField.setText(" 7 ");
             updateButton.fire();
             return null;
         });
         assertEquals(List.of("101", "Ambulance", "Reserved", "7", "420", SEEDED), cells(0));
         assertEquals(0, (int) callFx(() -> table.getSelectionModel().getSelectedIndex()));
-        assertEquals(ResourceStatus.RESERVED, callFx(statusBox::getValue));
+        assertEquals("Reserved", callFx(statusBox::getValue));
         assertEquals("7", callFx(stationField::getText));
     }
 
