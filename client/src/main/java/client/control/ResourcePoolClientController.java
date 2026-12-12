@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Controller of the resource pool screen (class_ecb). Until the server calls exist (CS-69)
@@ -48,10 +49,20 @@ public class ResourcePoolClientController extends ClientController {
         notifyResponse(rows());
     }
 
-    /** One save for status and station (Task2 B.3). The screen only sends valid values. */
-    public void updateEquipmentStatus(int equipmentId, ResourceStatus status, int stationId) {
+    /** The statuses a user may choose (Task2 B.3), spelled as in the table. */
+    public List<String> statusChoices() {
+        return Stream.of(ResourceStatus.AVAILABLE, ResourceStatus.RESERVED, ResourceStatus.OUT_OF_SERVICE)
+                .map(ResourcePoolClientController::label)
+                .toList();
+    }
+
+    /**
+     * One save for status and station (Task2 B.3). The status is one of statusChoices(), as text,
+     * so the screen never touches the entity enum. The screen only sends valid values.
+     */
+    public void updateEquipmentStatus(int equipmentId, String status, int stationId) {
         Equipment item = pool.get(equipmentId);
-        put(equipmentId, item.getType(), status, new Station(stationId), item.getEngineHours());
+        put(equipmentId, item.getType(), statusOf(status), new Station(stationId), item.getEngineHours());
         loadPool();
     }
 
@@ -61,12 +72,19 @@ public class ResourcePoolClientController extends ClientController {
     }
 
     /** The assignment's spelling of an enum value: OUT_OF_SERVICE becomes OutOfService. */
-    public static String label(Enum<?> value) {
+    static String label(Enum<?> value) {
         StringBuilder label = new StringBuilder();
         for (String word : value.name().split("_")) {
             label.append(word.charAt(0)).append(word.substring(1).toLowerCase(Locale.ROOT));
         }
         return label.toString();
+    }
+
+    private static ResourceStatus statusOf(String choice) {
+        return Stream.of(ResourceStatus.values())
+                .filter(status -> label(status).equals(choice))
+                .findFirst()
+                .orElseThrow();
     }
 
     private void put(int id, EquipmentType type, ResourceStatus status, Station station, int engineHours) {

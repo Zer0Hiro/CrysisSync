@@ -2,56 +2,81 @@ package client.boundary;
 
 import client.control.ClientListener;
 import client.control.ResourcePoolClientController;
-import common.entity.resource.ResourceStatus;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.collections.FXCollections;
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
+import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 import java.util.List;
 
 /**
- * Resource pool screen (class_ecb): the equipment table, and under it the form for the
- * selected item. Choose a status and a station, then Update saves both (Task2 B.3).
- * Success and conflict messages are not shown yet (CS-25).
+ * Resource pool screen (class_ecb): controller of ResourcePoolScreen.fxml. The layout is in
+ * the FXML (edit it in Scene Builder); this class fills it and handles its events.
+ * The equipment table, and under it the form for the selected item: choose a status and a
+ * station, then Update saves both (Task2 B.3). Success and conflict messages are not shown
+ * yet (CS-25).
  */
-public class ResourcePoolScreen extends BorderPane implements ClientListener {
+public class ResourcePoolScreen implements ClientListener {
 
-    // Same order as the columns in each row of ResourcePoolClientController.
-    private static final List<String> COLUMNS =
-            List.of("ID", "Type", "Status", "Station", "Engine hours", "Last status update");
+    /** FXML layout of this screen, next to this class on the classpath. */
+    public static final String FXML = "ResourcePoolScreen.fxml";
+
+    // Positions in each row of ResourcePoolClientController.
     private static final int ID = 0;
     private static final int STATUS = 2;
     private static final int STATION = 3;
 
-    private final ResourcePoolClientController controller;
-    private final TableView<List<String>> table = new TableView<>();
-    private final ComboBox<ResourceStatus> statusBox = new ComboBox<>();
-    private final TextField stationField = new TextField();
-    private final Button updateButton = new Button("Update");
-    private final Label errorLabel = new Label();
+    @FXML private TableView<List<String>> table;
+    @FXML private TableColumn<List<String>, String> idColumn;
+    @FXML private TableColumn<List<String>, String> typeColumn;
+    @FXML private TableColumn<List<String>, String> statusColumn;
+    @FXML private TableColumn<List<String>, String> stationColumn;
+    @FXML private TableColumn<List<String>, String> hoursColumn;
+    @FXML private TableColumn<List<String>, String> updatedColumn;
+    @FXML private ComboBox<String> statusBox;
+    @FXML private TextField stationField;
+    @FXML private Button updateButton;
+    @FXML private Label errorLabel;
 
-    public ResourcePoolScreen(ResourcePoolClientController controller) {
+    private ResourcePoolClientController controller;
+
+    /** Called by FXMLLoader once the @FXML fields are set. */
+    @FXML
+    private void initialize() {
+        // Same order as the values in each row of ResourcePoolClientController.
+        List<TableColumn<List<String>, String>> columns =
+                List.of(idColumn, typeColumn, statusColumn, stationColumn, hoursColumn, updatedColumn);
+        for (int i = 0; i < columns.size(); i++) {
+            int index = i;
+            columns.get(i).setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().get(index)));
+        }
+
+        BooleanBinding noSelection = table.getSelectionModel().selectedItemProperty().isNull();
+        BooleanBinding badStation = Bindings.createBooleanBinding(
+                () -> !isValidStation(stationField.getText()), stationField.textProperty());
+        statusBox.disableProperty().bind(noSelection);
+        stationField.disableProperty().bind(noSelection);
+        updateButton.disableProperty().bind(noSelection.or(badStation));
+
+        table.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> fillForm(row));
+    }
+
+    /** Connects the screen to its control class and shows the pool. Call once, after loading. */
+    public void setController(ResourcePoolClientController controller) {
         this.controller = controller;
-        buildTable();
-        buildForm();
+        statusBox.getItems().setAll(controller.statusChoices());
         controller.addListener(this);
         controller.loadPool();
     }
 
+    @FXML
     public void onUpdateStatusClicked() {
         clearError();
         controller.updateEquipmentStatus(selectedId(), statusBox.getValue(),
@@ -88,65 +113,13 @@ public class ResourcePoolScreen extends BorderPane implements ClientListener {
         });
     }
 
-    private void buildTable() {
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        for (int i = 0; i < COLUMNS.size(); i++) {
-            int index = i;
-            TableColumn<List<String>, String> column = new TableColumn<>(COLUMNS.get(i));
-            column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().get(index)));
-            table.getColumns().add(column);
-        }
-        setCenter(table);
-    }
-
-    private void buildForm() {
-        statusBox.setItems(FXCollections.observableArrayList(
-                ResourceStatus.AVAILABLE, ResourceStatus.RESERVED, ResourceStatus.OUT_OF_SERVICE));
-        statusBox.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(ResourceStatus status) {
-                return status == null ? "" : ResourcePoolClientController.label(status);
-            }
-
-            @Override
-            public ResourceStatus fromString(String text) {
-                throw new UnsupportedOperationException("The status box is not editable");
-            }
-        });
-        stationField.setPromptText("Station number");
-
-        BooleanBinding noSelection = table.getSelectionModel().selectedItemProperty().isNull();
-        BooleanBinding badStation = Bindings.createBooleanBinding(
-                () -> !isValidStation(stationField.getText()), stationField.textProperty());
-        statusBox.disableProperty().bind(noSelection);
-        stationField.disableProperty().bind(noSelection);
-        updateButton.disableProperty().bind(noSelection.or(badStation));
-
-        table.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> fillForm(row));
-        updateButton.setOnAction(e -> onUpdateStatusClicked());
-
-        HBox actions = new HBox(8, new Label("Status"), statusBox,
-                new Label("Station"), stationField, updateButton);
-        actions.setAlignment(Pos.CENTER_LEFT);
-
-        errorLabel.getStyleClass().add("danger");
-        clearError();
-
-        VBox bottom = new VBox(8, actions, errorLabel);
-        bottom.setPadding(new Insets(12));
-        setBottom(bottom);
-    }
-
     private void fillForm(List<String> row) {
         if (row == null) {
             statusBox.setValue(null);
             stationField.clear();
             return;
         }
-        statusBox.setValue(statusBox.getItems().stream()
-                .filter(status -> ResourcePoolClientController.label(status).equals(row.get(STATUS)))
-                .findFirst()
-                .orElse(null));
+        statusBox.setValue(row.get(STATUS));
         stationField.setText(row.get(STATION));
     }
 

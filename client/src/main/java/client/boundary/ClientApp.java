@@ -5,8 +5,12 @@ import client.control.CrisisSyncClient;
 import client.control.LoginClientController;
 import client.control.ResourcePoolClientController;
 import javafx.application.Application;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 /**
  * Client entry point. Opens LoginScreen, then ResourcePoolScreen once connected;
@@ -19,13 +23,17 @@ public class ClientApp extends Application {
     @Override
     public void start(Stage stage) {
         setUserAgentStylesheet(new PrimerLight().getUserAgentStylesheet());
-        LoginScreen login = new LoginScreen(new LoginClientController());
+
+        FXMLLoader loader = load(LoginScreen.class, LoginScreen.FXML);
+        LoginScreen login = loader.getController();
+        login.setController(new LoginClientController());
         login.setOnLoggedIn(connected -> {
             client = connected;
             showResourcePool(stage);
         });
+
         stage.setTitle("CrisisSync");
-        stage.setScene(new Scene(login, 420, 380));
+        stage.setScene(new Scene(loader.getRoot()));
         stage.show();
     }
 
@@ -37,9 +45,24 @@ public class ClientApp extends Application {
     }
 
     private void showResourcePool(Stage stage) {
-        stage.setScene(new Scene(new ResourcePoolScreen(new ResourcePoolClientController()), 860, 420));
+        FXMLLoader loader = load(ResourcePoolScreen.class, ResourcePoolScreen.FXML);
+        ResourcePoolScreen pool = loader.getController();
+        pool.setController(new ResourcePoolClientController());
+
+        stage.setScene(new Scene(loader.getRoot()));
         stage.sizeToScene();
         stage.centerOnScreen();
+    }
+
+    /** Loads a screen's FXML layout. The loader then holds the layout and its screen class. */
+    private static FXMLLoader load(Class<?> screen, String fxml) {
+        FXMLLoader loader = new FXMLLoader(screen.getResource(fxml));
+        try {
+            loader.load();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot load " + fxml, e);
+        }
+        return loader;
     }
 
     public static void main(String[] args) {

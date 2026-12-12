@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 /**
  * A piece of equipment: one row of the Equipment table.
- * There is no version field: concurrency is handled by row locks in ResourceDAO.
+ * There is no version field. CS-20 adds row locks in ResourceDAO for concurrency.
  */
 public class Equipment extends Resource {
     private static final long serialVersionUID = 1L;

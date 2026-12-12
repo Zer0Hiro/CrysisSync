@@ -67,12 +67,12 @@ class ResourcePoolClientControllerTest {
 
     /**
      * Description: one update saves the new status and the new station together.
-     * Input: updateEquipmentStatus(101, RESERVED, 4).
+     * Input: updateEquipmentStatus(101, "Reserved", 4).
      * Expected: one response where row 101 shows Reserved at station 4, and no error.
      */
     @Test
     void updateSavesStatusAndStationTogether() {
-        controller.updateEquipmentStatus(101, ResourceStatus.RESERVED, 4);
+        controller.updateEquipmentStatus(101, "Reserved", 4);
         assertEquals(1, responses.size());
         assertEquals(row(101, "Ambulance", "Reserved", 4, 420), latest().get(0));
         assertTrue(errors.isEmpty());
@@ -80,16 +80,39 @@ class ResourcePoolClientControllerTest {
 
     /**
      * Description: an update to one item leaves the other items as they were, in the same order.
-     * Input: loadPool(), then updateEquipmentStatus(102, RESERVED, 9).
+     * Input: loadPool(), then updateEquipmentStatus(102, "Reserved", 9).
      * Expected: rows 101 and 103-105 are identical before and after.
      */
     @Test
     void updateDoesNotTouchOtherItems() {
         controller.loadPool();
         List<?> before = latest();
-        controller.updateEquipmentStatus(102, ResourceStatus.RESERVED, 9);
+        controller.updateEquipmentStatus(102, "Reserved", 9);
         assertEquals(before.get(0), latest().get(0));
         assertEquals(before.subList(2, 5), latest().subList(2, 5));
+    }
+
+    /**
+     * Description: the controller offers the screen the assignment's three statuses as text.
+     * Input: statusChoices().
+     * Expected: Available, Reserved, OutOfService; the crew-only Unavailable is not offered.
+     */
+    @Test
+    void statusChoicesAreTheThreeEquipmentStatuses() {
+        assertEquals(List.of("Available", "Reserved", "OutOfService"), controller.statusChoices());
+    }
+
+    /**
+     * Description: every offered choice can be saved and shows up unchanged in the table.
+     * Input: updateEquipmentStatus(101, choice, 1) for each of statusChoices().
+     * Expected: after each call row 101 shows that choice.
+     */
+    @Test
+    void everyChoiceCanBeSaved() {
+        for (String choice : controller.statusChoices()) {
+            controller.updateEquipmentStatus(101, choice, 1);
+            assertEquals(row(101, "Ambulance", choice, 1, 420), latest().get(0));
+        }
     }
 
     /**
