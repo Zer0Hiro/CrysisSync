@@ -2,7 +2,9 @@ package client.boundary;
 
 import client.control.LoginClientController;
 import javafx.application.Platform;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -41,6 +43,7 @@ class LoginScreenTest {
     }
 
     private RecordingController controller;
+    private Parent root;
     private LoginScreen screen;
     private TextField hostField;
     private TextField portField;
@@ -62,12 +65,15 @@ class LoginScreenTest {
     void buildScreen() throws Exception {
         callFx(() -> {
             controller = new RecordingController();
-            screen = new LoginScreen(controller);
-            List<Node> textFields = new ArrayList<>(screen.lookupAll(".text-field"));
+            FXMLLoader loader = new FXMLLoader(LoginScreen.class.getResource(LoginScreen.FXML));
+            root = loader.load();
+            screen = loader.getController();
+            screen.setController(controller);
+            List<Node> textFields = new ArrayList<>(root.lookupAll(".text-field"));
             hostField = (TextField) textFields.get(0);
             portField = (TextField) textFields.get(1);
-            loginButton = (Button) screen.lookup(".button");
-            errorLabel = (Label) screen.lookup(".danger");
+            loginButton = (Button) root.lookup(".button");
+            errorLabel = (Label) root.lookup(".danger");
             return null;
         });
     }
@@ -79,7 +85,7 @@ class LoginScreenTest {
      */
     @Test
     void screenHasHostPortButtonAndHiddenErrorLabel() throws Exception {
-        assertEquals(2, callFx(() -> screen.lookupAll(".text-field").size()));
+        assertEquals(2, callFx(() -> root.lookupAll(".text-field").size()));
         assertEquals("Log in", callFx(loginButton::getText));
         assertFalse(errorVisible());
         assertEquals("", errorText());

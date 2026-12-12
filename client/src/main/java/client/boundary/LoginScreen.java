@@ -3,64 +3,42 @@ package client.boundary;
 import client.control.ClientListener;
 import client.control.LoginClientController;
 import javafx.application.Platform;
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
+import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.VBox;
 
 import java.util.Optional;
 
 /**
- * First screen (class_ecb): the user types the server host and port (Task2 B.1).
+ * First screen (class_ecb): controller of LoginScreen.fxml. The layout is in the FXML (edit it
+ * in Scene Builder). The user types the server host and port (Task2 B.1).
  * Checks them, shows the problem in the error label, and passes valid input to
  * LoginClientController. User name and password come back with CS-33; class_ecb shows
  * that final version.
  */
-public class LoginScreen extends VBox implements ClientListener {
+public class LoginScreen implements ClientListener {
+
+    /** FXML layout of this screen, next to this class on the classpath. */
+    public static final String FXML = "LoginScreen.fxml";
 
     static final int MIN_PORT = 1;
     static final int MAX_PORT = 65535;
 
-    private final LoginClientController controller;
-    private final TextField hostField = new TextField();
-    private final TextField portField = new TextField();
-    private final Button loginButton = new Button("Log in");
-    private final Label errorLabel = new Label();
+    @FXML private TextField hostField;
+    @FXML private TextField portField;
+    @FXML private Button loginButton;
+    @FXML private Label errorLabel;
 
-    public LoginScreen(LoginClientController controller) {
+    private LoginClientController controller;
+
+    /** Connects the screen to its control class. Call once, after loading the FXML. */
+    public void setController(LoginClientController controller) {
         this.controller = controller;
         controller.addListener(this);
-
-        setSpacing(16);
-        setPadding(new Insets(24));
-        setAlignment(Pos.CENTER);
-
-        Label title = new Label("Log in to CrisisSync");
-        title.getStyleClass().add("title-3");
-
-        hostField.setPromptText("Server host or IP address");
-        portField.setPromptText("Port");
-
-        GridPane form = new GridPane();
-        form.setHgap(8);
-        form.setVgap(8);
-        form.setAlignment(Pos.CENTER);
-        form.addRow(0, new Label("Host"), hostField);
-        form.addRow(1, new Label("Port"), portField);
-
-        errorLabel.getStyleClass().add("danger");
-        errorLabel.setWrapText(true);
-        clearError();
-
-        loginButton.setDefaultButton(true);
-        loginButton.setOnAction(e -> onLoginClicked());
-
-        getChildren().addAll(title, form, errorLabel, loginButton);
     }
 
+    @FXML
     public void onLoginClicked() {
         String host = hostField.getText();
         String port = portField.getText();
