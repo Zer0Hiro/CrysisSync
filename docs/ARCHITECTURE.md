@@ -189,6 +189,12 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   hold no business logic. Only `Application` is drawn from JavaFX (grey, no
   stereotype, like OCSF); widgets and loaders depend on the implementation.
   Every screen is an FXML layout with a controller class (see section 2.5).
+- `ServerApp` is the composition root of the server: it reads `db.properties`
+  (MySQL URL, user, password and port; copy `server/db.properties.example`,
+  the real file is not committed), then creates `DBConnector`, the DAOs, the
+  controllers and `CrisisSyncServer`, and passes each one its collaborators
+  through the constructor. Control classes never create their own
+  collaborators, so tests replace them with fakes (`server/src/test`).
 
 ### 2.4 Request Flow
 

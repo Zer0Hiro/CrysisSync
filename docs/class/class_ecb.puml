@@ -618,6 +618,7 @@ package "server.control" {
     + broadcast(msg : MessageEnvelope) : void
     + sendToRole(msg : MessageEnvelope, role : UserRole) : void
     + handle(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
+    + setResourcePoolController(controller : ResourcePoolController) : void
     - registerHandlers() : void
     - route(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
     - authorize(request : MessageEnvelope, client : ConnectionToClient) : boolean
@@ -704,6 +705,7 @@ package "server.control" {
       + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean
       + recordShiftStart(crewId : int, ready : boolean) : boolean
       + findResources(availableOnly : boolean) : List<Resource>
+      + updateEquipment(equipmentId : int, status : ResourceStatus, stationId : int) : boolean
     }
 
   }
@@ -744,6 +746,7 @@ package "server.control" {
 
     class AuditLogController <<control>> {
       + record(user : User, eventId : int, action : String, details : String) : void
+      + log(type : LogType, entry : String) : void
     }
 
     interface ServerMonitorListener <<control>> {
