@@ -6,16 +6,32 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+import server.control.CrisisSyncServer;
+import server.control.resource.ResourcePoolController;
+import server.control.support.AuditLogController;
 import server.control.support.LogType;
-import server.control.support.ServerMonitorListener.ClientStatus;
+import server.control.support.NotificationController;
+import server.dao.DBConnector;
+import server.dao.ResourceDAO;
 
 import java.io.IOException;
+import java.io.Reader;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Properties;
 
 /**
- * Server entry point. Starts CrisisSyncServer and opens ServerMonitorScreen;
- * holds no business logic.
+ * Server entry point. Opens ServerMonitorScreen, then builds and starts
+ * CrisisSyncServer with its controllers (see startServer); holds no business logic.
  */
 public class ServerApp extends Application {
+
+    /** The running server, closed when the window closes; null if it did not start. */
+    private CrisisSyncServer server;
 
     @Override
     public void start(Stage stage) throws IOException {
@@ -26,10 +42,6 @@ public class ServerApp extends Application {
         Parent root = loader.load();
         ServerMonitorScreen monitor = loader.getController();
 
-        // TODO (CS-22): start CrisisSyncServer here and register `monitor` as its
-        //  ServerMonitorListener, then delete loadDummyData().
-        loadDummyData(monitor);
-
         stage.setTitle("CrisisSync Server");
         Scene scene = new Scene(root);
         stage.setScene(scene);
@@ -39,56 +51,78 @@ public class ServerApp extends Application {
         // so the log never collapses to just its scrollbar.
         stage.setMinWidth(stage.getWidth() - scene.getWidth() + root.minWidth(-1));
         stage.setMinHeight(stage.getHeight() - scene.getHeight() + root.minHeight(-1));
+
+        startServer(monitor);
     }
 
-    // ---------------------------------------------------------------------
-    // DUMMY DATA - for the UI only (CS-63). NOT real clients or requests.
-    // Remove once the real server feeds the screen.
-    // ---------------------------------------------------------------------
-    // Follows the live test of Task 2, Part B.4 (4 computers, Equipment 101-105).
-    private static void loadDummyData(ServerMonitorScreen monitor) {
-        // Dummy: server address (real one comes from the started server)
-        monitor.showServerAddress("192.168.1.10", 5555);
-        monitor.appendLog(LogType.INFO, "Connected to MySQL schema crisissync_proto");
-        monitor.appendLog(LogType.INFO, "Server listening on port 5555");
+    /**
+     * Composition root: builds the DAO, the controllers and the server, and wires
+     * them together. The control classes create none of their collaborators.
+     * Problems are shown in the monitor's log instead of crashing the window.
+     */
+    private void startServer(ServerMonitorScreen monitor) {
+        ServerConfig config;
+        try {
+            config = loadConfig();
+        } catch (IOException | IllegalArgumentException e) {
+            monitor.appendLog(LogType.INFO, "Server not started: " + e.getMessage());
+            return;
+        }
 
-        // Dummy step 1: 3 clients connect; one drops and reconnects.
-        // OCSF+ gives the reconnect a new id (CLIENT-4); the screen reuses its old row.
-        monitor.updateClientStatus("CLIENT-1", "192.168.1.11", "dispatch-pc-1", ClientStatus.CONNECTED);
-        monitor.updateClientStatus("CLIENT-2", "192.168.1.12", "dispatch-pc-2", ClientStatus.CONNECTED);
-        monitor.updateClientStatus("CLIENT-3", "192.168.1.13", "logistics-pc-3", ClientStatus.CONNECTED);
-        monitor.appendLog(LogType.INFO, "CLIENT-1 dispatch-pc-1 (192.168.1.11) connected");
-        monitor.appendLog(LogType.INFO, "CLIENT-2 dispatch-pc-2 (192.168.1.12) connected");
-        monitor.appendLog(LogType.INFO, "CLIENT-3 logistics-pc-3 (192.168.1.13) connected");
-        monitor.updateClientStatus("CLIENT-3", "192.168.1.13", "logistics-pc-3", ClientStatus.DISCONNECTED);
-        monitor.appendLog(LogType.INFO, "CLIENT-3 logistics-pc-3 (192.168.1.13) disconnected");
-        monitor.updateClientStatus("CLIENT-4", "192.168.1.13", "logistics-pc-3", ClientStatus.CONNECTED);
-        monitor.appendLog(LogType.INFO, "CLIENT-4 logistics-pc-3 (192.168.1.13) reconnected");
+        DBConnector connector = new DBConnector(config.dbUrl(), config.dbUser(), config.dbPassword());
+        try (Connection connection = connector.openConnection()) {
+            monitor.appendLog(LogType.INFO, "Connected to MySQL: " + connection.getCatalog()
+                    + " (" + config.dbUrl() + ")");
+        } catch (SQLException e) {
+            monitor.appendLog(LogType.INFO, "Server not started, cannot connect to MySQL: " + e.getMessage());
+            return;
+        }
 
-        // Dummy step 2 (READ): a client loads the equipment table
-        monitor.appendLog(LogType.REQUEST, "dispatch-pc-1: load equipment");
-        monitor.appendLog(LogType.SELECT, "SELECT * FROM Equipment -> 5 rows to dispatch-pc-1");
+        CrisisSyncServer crisisServer = new CrisisSyncServer(config.port(), monitor);
+        AuditLogController auditLog = new AuditLogController(monitor);
+        NotificationController notifications = new NotificationController(crisisServer);
+        ResourcePoolController resourcePool =
+                new ResourcePoolController(new ResourceDAO(connector), auditLog, notifications);
+        crisisServer.setResourcePoolController(resourcePool);
 
-        // Dummy step 3 (WRITE): a client updates an item; the other clients refresh
-        monitor.appendLog(LogType.REQUEST, "logistics-pc-3: update 103 (Bulldozer) to Available, station 1");
-        monitor.appendLog(LogType.UPDATE, "UPDATE Equipment 103: status=Available, station=1 -> 1 row, committed");
-        monitor.appendLog(LogType.BROADCAST, "Equipment 103 sent to 3 clients");
-
-        // Dummy step 4 (race): all 3 clients reserve 101 at the same moment
-        monitor.appendLog(LogType.REQUEST, "dispatch-pc-1: reserve 101 (Ambulance) for station 2");
-        monitor.appendLog(LogType.REQUEST, "dispatch-pc-2: reserve 101 (Ambulance) for station 3");
-        monitor.appendLog(LogType.REQUEST, "logistics-pc-3: reserve 101 (Ambulance) for station 4");
-        monitor.appendLog(LogType.LOCK, "101: dispatch-pc-2 won the lock (SELECT ... FOR UPDATE)");
-        monitor.appendLog(LogType.UPDATE, "UPDATE Equipment 101: status=Reserved, station=3 -> 1 row, committed");
-        monitor.appendLog(LogType.BLOCKED, "101: dispatch-pc-1 blocked, already Reserved -> conflict, rolled back");
-        monitor.appendLog(LogType.BLOCKED, "101: logistics-pc-3 blocked, already Reserved -> conflict, rolled back");
-        monitor.appendLog(LogType.BROADCAST, "Equipment 101 sent to 3 clients");
-
-        // Dummy: a client closes, so both statuses show in the table
-        monitor.updateClientStatus("CLIENT-4", "192.168.1.13", "logistics-pc-3", ClientStatus.DISCONNECTED);
-        monitor.appendLog(LogType.INFO, "CLIENT-4 logistics-pc-3 (192.168.1.13) disconnected");
+        try {
+            crisisServer.listen();
+        } catch (IOException e) {
+            monitor.appendLog(LogType.INFO, "Server not started, cannot listen on port "
+                    + config.port() + ": " + e.getMessage());
+            return;
+        }
+        server = crisisServer;
+        monitor.showServerAddress(localAddress(), config.port());
     }
-    // ----------------------------- END DUMMY DATA -------------------------
+
+    private static ServerConfig loadConfig() throws IOException {
+        Path file = Path.of(ServerConfig.FILE_NAME);
+        if (!Files.exists(file)) {
+            throw new IOException(ServerConfig.FILE_NAME + " not found; copy server/db.properties.example to "
+                    + file.toAbsolutePath());
+        }
+        Properties props = new Properties();
+        try (Reader reader = Files.newBufferedReader(file)) {
+            props.load(reader);
+        }
+        return ServerConfig.from(props);
+    }
+
+    private static String localAddress() {
+        try {
+            return InetAddress.getLocalHost().getHostAddress();
+        } catch (UnknownHostException e) {
+            return "localhost";
+        }
+    }
+
+    @Override
+    public void stop() throws IOException {
+        if (server != null) {
+            server.close();
+        }
+    }
 
     public static void main(String[] args) {
         launch(args);
