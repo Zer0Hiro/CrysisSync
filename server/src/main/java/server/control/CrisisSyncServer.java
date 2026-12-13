@@ -11,6 +11,7 @@ import server.control.support.ClientBroadcaster;
 import server.control.support.LogType;
 import server.control.support.ServerMonitorListener;
 import server.control.support.ServerMonitorListener.ClientStatus;
+import server.dao.ResourceDAO.UpdateResult;
 
 import java.net.InetAddress;
 import java.sql.SQLException;
@@ -60,14 +61,14 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
     public MessageEnvelope handle(MessageEnvelope request, ConnectionToClient client) {
         monitor.appendLog(LogType.REQUEST, nameOf(client) + ": " + request.getAction());
         try {
-            return route(request);
+            return route(request, client);
         } catch (SQLException e) {
             monitor.appendLog(LogType.INFO, "Database error on " + request.getAction() + ": " + e.getMessage());
             return MessageEnvelope.error(request, "Database error: " + e.getMessage());
         }
     }
 
-    private MessageEnvelope route(MessageEnvelope request) throws SQLException {
+    private MessageEnvelope route(MessageEnvelope request, ConnectionToClient client) throws SQLException {
         ResourcePoolController pool = resourcePool;
         if (pool == null) {
             return MessageEnvelope.error(request, "Server is not ready");
@@ -80,11 +81,14 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
             if (!(request.getPayload() instanceof Resource edited) || edited.getStation() == null) {
                 return MessageEnvelope.badRequest(request, "Expected the edited equipment as payload");
             }
-            boolean updated = pool.updateEquipment(edited.getResourceId(), edited.getStatus(),
-                    edited.getStation().getStationId());
-            return updated
-                    ? MessageEnvelope.ok(request, null)
-                    : MessageEnvelope.notFound(request, "No equipment " + edited.getResourceId());
+            UpdateResult result = pool.updateEquipment(edited.getResourceId(), edited.getStatus(),
+                    edited.getStation().getStationId(), nameOf(client));
+            return switch (result) {
+                case UPDATED -> MessageEnvelope.ok(request, null);
+                case NOT_FOUND -> MessageEnvelope.notFound(request, "No equipment " + edited.getResourceId());
+                case CONFLICT -> MessageEnvelope.conflict(request, "Equipment " + edited.getResourceId()
+                        + " is no longer available: another user reserved it first.");
+            };
         }
         return MessageEnvelope.badRequest(request, "Unsupported action " + request.getAction());
     }

@@ -6,6 +6,7 @@ import server.control.support.AuditLogController;
 import server.control.support.LogType;
 import server.control.support.NotificationController;
 import server.dao.ResourceDAO;
+import server.dao.ResourceDAO.UpdateResult;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -47,15 +48,25 @@ public class ResourcePoolController {
 
     /**
      * Sets the status and station of one item (the Task 2 update form), then
-     * pushes the updated item to all clients.
+     * pushes the updated item to all clients. The audit log shows which client
+     * won the row lock and which was blocked (Task2 B.4).
      *
-     * @return false if there is no item with this id (nothing is changed or sent)
+     * @param clientName who sent the update, for the audit log
+     * @return NOT_FOUND or CONFLICT if nothing was changed or sent
      */
-    public boolean updateEquipment(int equipmentId, ResourceStatus status, int stationId) throws SQLException {
-        if (!resourceDAO.updateStatus(equipmentId, status, stationId)) {
+    public UpdateResult updateEquipment(int equipmentId, ResourceStatus status, int stationId,
+                                        String clientName) throws SQLException {
+        UpdateResult result = resourceDAO.updateStatus(equipmentId, status, stationId);
+        if (result == UpdateResult.NOT_FOUND) {
             auditLog.log(LogType.INFO, "UPDATE Equipment " + equipmentId + ": no such item");
-            return false;
+            return result;
         }
+        if (result == UpdateResult.CONFLICT) {
+            auditLog.log(LogType.BLOCKED, equipmentId + ": " + clientName
+                    + " blocked, no longer available -> conflict, rolled back");
+            return result;
+        }
+        auditLog.log(LogType.LOCK, equipmentId + ": " + clientName + " won the lock (SELECT ... FOR UPDATE)");
         auditLog.log(LogType.UPDATE, "UPDATE Equipment " + equipmentId + ": status=" + status
                 + ", station=" + stationId + " -> committed");
 
@@ -64,7 +75,7 @@ public class ResourcePoolController {
             notifications.broadcastResourceUpdate(updated);
             auditLog.log(LogType.BROADCAST, "Equipment " + equipmentId + " sent to all clients");
         }
-        return true;
+        return result;
     }
 
     /** Re-reads the item, so the push carries what the database now holds. */

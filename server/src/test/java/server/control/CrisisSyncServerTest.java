@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -129,8 +130,23 @@ class CrisisSyncServerTest {
         Resource item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Resource.class);
         assertEquals(103, item.getResourceId());
         assertEquals(ResourceStatus.AVAILABLE, item.getStatus());
+        assertTrue(monitor.has(LogType.LOCK, "103"));
         assertTrue(monitor.has(LogType.UPDATE, "103"));
         assertTrue(monitor.has(LogType.BROADCAST, "103"));
+    }
+
+    @Test
+    void reservingAnItemThatIsAlreadyReservedIsAConflictAndNotPushed() throws Exception {
+        EnhancedClient writer = connect();
+
+        // 102 is already Reserved.
+        MessageEnvelope response = send(writer, MessageType.UPDATE_EQUIPMENT_STATUS,
+                edited(102, ResourceStatus.RESERVED, 3));
+
+        assertEquals(ResponseStatus.CONFLICT, response.getStatus());
+        assertTrue(response.getErrorMessage().contains("102"));
+        assertTrue(monitor.has(LogType.BLOCKED, "102"));
+        assertFalse(monitor.has(LogType.BROADCAST, "102"));
     }
 
     @Test

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import server.control.support.AuditLogController;
 import server.control.support.LogType;
 import server.control.support.NotificationController;
+import server.dao.ResourceDAO.UpdateResult;
 import server.testutil.FakeResourceDAO;
 import server.testutil.RecordingBroadcaster;
 import server.testutil.RecordingMonitor;
@@ -58,10 +59,11 @@ class ResourcePoolControllerTest {
 
     @Test
     void updateEquipmentWritesThroughTheDaoThenLogsAndBroadcasts() throws SQLException {
-        assertTrue(controller.updateEquipment(103, ResourceStatus.AVAILABLE, 1));
+        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(103, ResourceStatus.AVAILABLE, 1, "pc-1"));
 
         assertEquals(List.of(new FakeResourceDAO.UpdateCall(103, ResourceStatus.AVAILABLE, 1)), dao.updates);
-        assertEquals(List.of(LogType.UPDATE, LogType.BROADCAST), monitor.types());
+        assertEquals(List.of(LogType.LOCK, LogType.UPDATE, LogType.BROADCAST), monitor.types());
+        assertTrue(monitor.has(LogType.LOCK, "pc-1 won the lock"));
 
         assertEquals(1, broadcaster.sent.size());
         MessageEnvelope push = broadcaster.sent.get(0);
@@ -74,12 +76,34 @@ class ResourcePoolControllerTest {
     }
 
     @Test
-    void updateOfUnknownItemReturnsFalseAndSendsNothing() throws SQLException {
-        assertFalse(controller.updateEquipment(999, ResourceStatus.AVAILABLE, 1));
+    void updateOfUnknownItemReturnsNotFoundAndSendsNothing() throws SQLException {
+        assertEquals(UpdateResult.NOT_FOUND, controller.updateEquipment(999, ResourceStatus.AVAILABLE, 1, "pc-1"));
 
         assertTrue(broadcaster.sent.isEmpty());
         assertFalse(monitor.types().contains(LogType.UPDATE));
         assertFalse(monitor.types().contains(LogType.BROADCAST));
+    }
+
+    @Test
+    void reservingAnItemThatIsNoLongerAvailableIsAConflict() throws SQLException {
+        // 102 is already Reserved.
+        assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(102, ResourceStatus.RESERVED, 3, "pc-2"));
+
+        assertTrue(broadcaster.sent.isEmpty());
+        assertEquals(List.of(LogType.BLOCKED), monitor.types());
+        assertTrue(monitor.has(LogType.BLOCKED, "pc-2 blocked"));
+        assertEquals(2, controller.findResources(false).stream()
+                .filter(r -> r.getResourceId() == 102).findFirst().orElseThrow().getStation().getStationId());
+    }
+
+    @Test
+    void onlyTheFirstOfTwoReservationsOfTheSameItemWins() throws SQLException {
+        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(101, ResourceStatus.RESERVED, 2, "pc-1"));
+        assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(101, ResourceStatus.RESERVED, 3, "pc-2"));
+
+        assertEquals(1, broadcaster.sent.size());
+        assertTrue(monitor.has(LogType.LOCK, "pc-1 won the lock"));
+        assertTrue(monitor.has(LogType.BLOCKED, "pc-2 blocked"));
     }
 
     @Test
@@ -88,7 +112,7 @@ class ResourcePoolControllerTest {
         dao.failWith = failure;
 
         assertSame(failure, assertThrows(SQLException.class,
-                () -> controller.updateEquipment(101, ResourceStatus.RESERVED, 2)));
+                () -> controller.updateEquipment(101, ResourceStatus.RESERVED, 2, "pc-1")));
         assertSame(failure, assertThrows(SQLException.class, () -> controller.findResources(false)));
         assertTrue(broadcaster.sent.isEmpty());
         assertTrue(monitor.lines.isEmpty());

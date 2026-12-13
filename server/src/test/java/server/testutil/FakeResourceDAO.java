@@ -55,18 +55,22 @@ public class FakeResourceDAO extends ResourceDAO {
     }
 
     @Override
-    public boolean updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
+    public UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
         if (failWith != null) {
             throw failWith;
         }
         updates.add(new UpdateCall(resourceId, status, stationId));
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i) instanceof Equipment e && e.getResourceId() == resourceId) {
+                // Same rule as ResourceDAO, without the row lock.
+                if (status == ResourceStatus.RESERVED && !e.isAvailable()) {
+                    return UpdateResult.CONFLICT;
+                }
                 items.set(i, equipment(resourceId, e.getType(), status, stationId));
-                return true;
+                return UpdateResult.UPDATED;
             }
         }
-        return false;
+        return UpdateResult.NOT_FOUND;
     }
 
     private static Equipment equipment(int id, EquipmentType type, ResourceStatus status, int stationId) {
