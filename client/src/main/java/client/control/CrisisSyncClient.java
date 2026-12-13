@@ -3,8 +3,8 @@ package client.control;
 import ocsfplus.client.EnhancedClient;
 
 /**
- * The client's OCSF+ connection to the server (class_ecb). EnhancedClient already handles
- * a lost connection; CS-69 overrides that if the screens need to react.
+ * The client's OCSF+ connection to the server (class_ecb). When the connection is lost,
+ * EnhancedClient fails the waiting requests, and the controllers report that to their screens.
  */
 public class CrisisSyncClient extends EnhancedClient {
 

@@ -47,7 +47,7 @@ public class ClientApp extends Application {
     private void showResourcePool(Stage stage) {
         FXMLLoader loader = load(ResourcePoolScreen.class, ResourcePoolScreen.FXML);
         ResourcePoolScreen pool = loader.getController();
-        pool.setController(new ResourcePoolClientController());
+        pool.setController(new ResourcePoolClientController(client));
 
         stage.setScene(new Scene(loader.getRoot()));
         stage.sizeToScene();

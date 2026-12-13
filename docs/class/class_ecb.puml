@@ -509,7 +509,7 @@ package "client.control" {
   }
 
   abstract class ClientController <<control>> {
-    # sendRequest(type : MessageType, payload : Object) : void
+    # sendRequest(type : MessageType, payload : Serializable) : void
     + subscribe(type : MessageType) : void
     + {abstract} handleResponse(response : MessageEnvelope) : void
   }

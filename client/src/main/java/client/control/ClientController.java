@@ -1,21 +1,48 @@
 package client.control;
 
+import common.protocol.MessageType;
 import ocsfplus.protocol.MessageEnvelope;
 
+import java.io.Serializable;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Base of the client controllers (class_ecb). Keeps the listening screens and tells them
- * about answers and errors. sendRequest and subscribe are added once the server protocol
- * (CS-21) creates common.protocol.MessageType.
+ * Base of the client controllers (class_ecb). Sends requests through CrisisSyncClient, passes
+ * replies and pushes to handleResponse, and tells the listening screens about the result.
  */
 public abstract class ClientController {
 
     private final List<ClientListener> listeners = new CopyOnWriteArrayList<>();
+    private final CrisisSyncClient client;
+
+    /** For the login screen's controller, which has no connection yet. */
+    protected ClientController() {
+        this.client = null;
+    }
+
+    protected ClientController(CrisisSyncClient client) {
+        this.client = client;
+    }
 
     public void addListener(ClientListener listener) {
         listeners.add(listener);
+    }
+
+    /** Sends one request. The reply reaches handleResponse, usually on the network thread. */
+    protected void sendRequest(MessageType type, Serializable payload) {
+        client.sendRequest(type, payload).whenComplete((response, failure) -> {
+            if (failure != null) {
+                notifyError("Cannot reach the server.");
+            } else {
+                handleResponse(response);
+            }
+        });
+    }
+
+    /** Server pushes of this type reach handleResponse too. */
+    public void subscribe(MessageType type) {
+        client.onPush(type, this::handleResponse);
     }
 
     public abstract void handleResponse(MessageEnvelope response);

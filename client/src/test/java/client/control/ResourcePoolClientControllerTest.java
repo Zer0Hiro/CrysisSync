@@ -1,13 +1,11 @@
 package client.control;
 
+import common.entity.resource.Equipment;
 import common.entity.resource.EquipmentType;
 import common.entity.resource.ResourceStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,14 +16,15 @@ class ResourcePoolClientControllerTest {
 
     private static final String SEEDED = "2026-12-09 10:00";
 
+    private FakeServerClient server;
     private ResourcePoolClientController controller;
     private final List<List<?>> responses = new ArrayList<>();
     private final List<String> errors = new ArrayList<>();
 
     @BeforeEach
     void createController() {
-        controller = new ResourcePoolClientController(
-                Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC));
+        server = new FakeServerClient();
+        controller = new ResourcePoolClientController(server);
         controller.addListener(new ClientListener() {
             @Override
             public void onServerResponse(Object response) {
@@ -49,12 +48,23 @@ class ResourcePoolClientControllerTest {
     }
 
     /**
-     * Description: loading the pool reports the 5 rows of sql/crisissync_proto.sql.
-     * Input: loadPool() with a clock fixed at 2026-12-09 10:00.
+     * Description: loading asks the server for the whole pool, not only the available items.
+     * Input: loadPool().
+     * Expected: one LOAD_RESOURCES request with the payload false.
+     */
+    @Test
+    void loadPoolAsksForTheWholePool() {
+        controller.loadPool();
+        assertEquals(List.of(new FakeServerClient.Request("LOAD_RESOURCES", Boolean.FALSE)), server.requests());
+    }
+
+    /**
+     * Description: the rows on the screen are the ones the server sent.
+     * Input: loadPool() against a server holding the 5 rows of sql/crisissync_proto.sql.
      * Expected: one response with rows 101 to 105, in the assignment's spelling, tab separated.
      */
     @Test
-    void loadPoolReportsTheFiveSeedRows() {
+    void loadPoolReportsTheServerRows() {
         controller.loadPool();
         assertEquals(1, responses.size());
         assertEquals(List.of(
@@ -66,30 +76,78 @@ class ResourcePoolClientControllerTest {
     }
 
     /**
-     * Description: one update saves the new status and the new station together.
-     * Input: updateEquipmentStatus(101, "Reserved", 4).
-     * Expected: one response where row 101 shows Reserved at station 4, and no error.
+     * Description: one request carries the new status and the new station together.
+     * Input: loadPool(), then updateEquipmentStatus(101, "Reserved", 4).
+     * Expected: an UPDATE_EQUIPMENT_STATUS request with item 101, RESERVED, station 4, same type and hours.
      */
     @Test
-    void updateSavesStatusAndStationTogether() {
+    void updateSendsStatusAndStationTogether() {
+        controller.loadPool();
         controller.updateEquipmentStatus(101, "Reserved", 4);
-        assertEquals(1, responses.size());
+        FakeServerClient.Request sent = server.requests().getLast();
+        assertEquals("UPDATE_EQUIPMENT_STATUS", sent.action());
+        Equipment item = (Equipment) sent.payload();
+        assertEquals(101, item.getResourceId());
+        assertEquals(ResourceStatus.RESERVED, item.getStatus());
+        assertEquals(4, item.getStation().getStationId());
+        assertEquals(EquipmentType.AMBULANCE, item.getType());
+        assertEquals(420, item.getEngineHours());
+    }
+
+    /**
+     * Description: after a successful update the pushed row replaces the old one.
+     * Input: loadPool(), then updateEquipmentStatus(101, "Reserved", 4).
+     * Expected: two responses; the last shows row 101 Reserved at station 4, and no error.
+     */
+    @Test
+    void successfulUpdateShowsThePushedRow() {
+        controller.loadPool();
+        controller.updateEquipmentStatus(101, "Reserved", 4);
+        assertEquals(2, responses.size());
         assertEquals(row(101, "Ambulance", "Reserved", 4, 420), latest().get(0));
         assertTrue(errors.isEmpty());
     }
 
     /**
-     * Description: an update to one item leaves the other items as they were, in the same order.
-     * Input: loadPool(), then updateEquipmentStatus(102, "Reserved", 9).
-     * Expected: rows 101 and 103-105 are identical before and after.
+     * Description: another client's update reaches this one without any request (live sync).
+     * Input: loadPool(), then a push that makes item 105 Available at station 4.
+     * Expected: row 105 changes, rows 101 to 104 stay, the order stays, and nothing more is sent.
      */
     @Test
-    void updateDoesNotTouchOtherItems() {
+    void pushFromAnotherClientUpdatesTheRow() {
         controller.loadPool();
         List<?> before = latest();
-        controller.updateEquipmentStatus(102, "Reserved", 9);
-        assertEquals(before.get(0), latest().get(0));
-        assertEquals(before.subList(2, 5), latest().subList(2, 5));
+        server.pushAvailable(105, 4);
+        assertEquals(before.subList(0, 4), latest().subList(0, 4));
+        assertEquals(row(105, "Generator", "Available", 4, 630), latest().get(4));
+        assertEquals(1, server.requests().size());
+    }
+
+    /**
+     * Description: when the server refuses an update, its reason is shown and the table stays.
+     * Input: loadPool(), the server set to answer "No equipment 101", then an update of item 101.
+     * Expected: that error, and no second response.
+     */
+    @Test
+    void refusedUpdateShowsTheServersReason() {
+        controller.loadPool();
+        server.refuse("No equipment 101");
+        controller.updateEquipmentStatus(101, "Reserved", 4);
+        assertEquals(List.of("No equipment 101"), errors);
+        assertEquals(1, responses.size());
+    }
+
+    /**
+     * Description: a request that cannot reach the server is reported, not lost.
+     * Input: the connection set offline, then loadPool().
+     * Expected: the error "Cannot reach the server." and no response.
+     */
+    @Test
+    void lostConnectionShowsAnError() {
+        server.goOffline();
+        controller.loadPool();
+        assertEquals(List.of("Cannot reach the server."), errors);
+        assertTrue(responses.isEmpty());
     }
 
     /**
@@ -109,6 +167,7 @@ class ResourcePoolClientControllerTest {
      */
     @Test
     void everyChoiceCanBeSaved() {
+        controller.loadPool();
         for (String choice : controller.statusChoices()) {
             controller.updateEquipmentStatus(101, choice, 1);
             assertEquals(row(101, "Ambulance", choice, 1, 420), latest().get(0));
