@@ -1,0 +1,75 @@
+package server.testutil;
+
+import common.entity.resource.Equipment;
+import common.entity.resource.EquipmentType;
+import common.entity.resource.Resource;
+import common.entity.resource.ResourceStatus;
+import common.entity.resource.Station;
+import server.dao.ResourceDAO;
+
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * In-memory ResourceDAO for tests: no MySQL. Injected into the controllers in
+ * place of the real DAO. Holds a list of equipment, applies updates to it,
+ * records the update calls, and can be told to fail with an SQLException.
+ */
+public class FakeResourceDAO extends ResourceDAO {
+
+    /** One updateStatus call. */
+    public record UpdateCall(int resourceId, ResourceStatus status, int stationId) {
+    }
+
+    private final List<Resource> items = new ArrayList<>();
+    public final List<UpdateCall> updates = new ArrayList<>();
+    public SQLException failWith;
+
+    public FakeResourceDAO() {
+        super(null); // never opens a connection
+    }
+
+    /** The five items of the Task 2 table (101-105). */
+    public static FakeResourceDAO withTask2Equipment() {
+        FakeResourceDAO dao = new FakeResourceDAO();
+        dao.add(101, EquipmentType.AMBULANCE, ResourceStatus.AVAILABLE, 1);
+        dao.add(102, EquipmentType.FIRE_TRUCK, ResourceStatus.RESERVED, 2);
+        dao.add(103, EquipmentType.BULLDOZER, ResourceStatus.OUT_OF_SERVICE, 3);
+        dao.add(104, EquipmentType.DECONTAMINATION_TENT, ResourceStatus.AVAILABLE, 1);
+        dao.add(105, EquipmentType.GENERATOR, ResourceStatus.AVAILABLE, 4);
+        return dao;
+    }
+
+    public void add(int id, EquipmentType type, ResourceStatus status, int stationId) {
+        items.add(equipment(id, type, status, stationId));
+    }
+
+    @Override
+    public List<Resource> findAll() throws SQLException {
+        if (failWith != null) {
+            throw failWith;
+        }
+        return new ArrayList<>(items);
+    }
+
+    @Override
+    public boolean updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
+        if (failWith != null) {
+            throw failWith;
+        }
+        updates.add(new UpdateCall(resourceId, status, stationId));
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) instanceof Equipment e && e.getResourceId() == resourceId) {
+                items.set(i, equipment(resourceId, e.getType(), status, stationId));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Equipment equipment(int id, EquipmentType type, ResourceStatus status, int stationId) {
+        return new Equipment(id, type, status, new Station(stationId), 100, LocalDateTime.of(2026, 1, 1, 8, 0));
+    }
+}
