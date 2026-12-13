@@ -1,5 +1,6 @@
 package client.boundary;
 
+import client.control.CrisisSyncClient;
 import client.control.LoginClientController;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -313,8 +314,74 @@ class LoginScreenTest {
         assertEquals("abc", callFx(portField::getText));
     }
 
+    /**
+     * Description: while connecting, the form is locked and the button says "Connecting...", so it cannot be pressed twice.
+     * Input: host "host", port "5555", then Log in, with a controller that has not answered yet.
+     * Expected: both fields and the button are disabled, and the button text is "Connecting...".
+     */
+    @Test
+    void formIsLockedWhileConnecting() throws Exception {
+        press("host", "5555");
+        assertTrue(callFx(hostField::isDisabled));
+        assertTrue(callFx(portField::isDisabled));
+        assertTrue(callFx(loginButton::isDisabled));
+        assertEquals("Connecting...", callFx(loginButton::getText));
+    }
+
+    /**
+     * Description: when connecting fails, the error is shown and the user can try again.
+     * Input: Log in with host "host" and port "5555", then showError("Cannot connect to host:5555").
+     * Expected: the form is enabled again, button text "Log in", error visible with that text.
+     */
+    @Test
+    void aFailedConnectionUnlocksTheForm() throws Exception {
+        press("host", "5555");
+        screen.showError("Cannot connect to host:5555");
+        assertFalse(callFx(hostField::isDisabled));
+        assertFalse(callFx(loginButton::isDisabled));
+        assertEquals("Log in", callFx(loginButton::getText));
+        assertTrue(errorVisible());
+        assertEquals("Cannot connect to host:5555", errorText());
+    }
+
+    /**
+     * Description: a successful login hands the connection to the app.
+     * Input: Log in, then onServerResponse with a CrisisSyncClient.
+     * Expected: the logged-in handler gets that client once and the form is enabled.
+     */
+    @Test
+    void successHandsOverTheClient() throws Exception {
+        List<CrisisSyncClient> loggedIn = new ArrayList<>();
+        CrisisSyncClient client = new CrisisSyncClient("host", 5555);
+        callFx(() -> {
+            screen.setOnLoggedIn(loggedIn::add);
+            return null;
+        });
+        press("host", "5555");
+        screen.onServerResponse(client);
+        assertFalse(callFx(loginButton::isDisabled)); // waits for the FX thread first
+        assertEquals(List.of(client), loggedIn);
+    }
+
+    /**
+     * Description: a response that is not a connection does not log the user in.
+     * Input: onServerResponse("something else").
+     * Expected: the logged-in handler is not called.
+     */
+    @Test
+    void otherResponsesAreIgnored() throws Exception {
+        List<CrisisSyncClient> loggedIn = new ArrayList<>();
+        callFx(() -> {
+            screen.setOnLoggedIn(loggedIn::add);
+            return null;
+        });
+        screen.onServerResponse("something else");
+        assertTrue(callFx(loggedIn::isEmpty));
+    }
+
     private void press(String host, String port) throws Exception {
         callFx(() -> {
+            screen.setBusy(false); // the previous attempt is over
             hostField.setText(host);
             portField.setText(port);
             loginButton.fire();

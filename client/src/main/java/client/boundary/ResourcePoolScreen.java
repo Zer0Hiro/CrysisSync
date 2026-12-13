@@ -1,0 +1,151 @@
+package client.boundary;
+
+import client.control.ClientListener;
+import client.control.ResourcePoolClientController;
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+
+import java.util.List;
+
+/**
+ * Resource pool screen (class_ecb): controller of ResourcePoolScreen.fxml. The layout is in
+ * the FXML (edit it in Scene Builder); this class fills it and handles its events.
+ * The equipment table, and under it the form for the selected item: choose a status and a
+ * station, then Update saves both (Task2 B.3). Success and conflict messages are not shown
+ * yet (CS-25).
+ */
+public class ResourcePoolScreen implements ClientListener {
+
+    /** FXML layout of this screen, next to this class on the classpath. */
+    public static final String FXML = "ResourcePoolScreen.fxml";
+
+    // Positions in each row of ResourcePoolClientController.
+    private static final int ID = 0;
+    private static final int STATUS = 2;
+    private static final int STATION = 3;
+
+    @FXML private TableView<List<String>> table;
+    @FXML private TableColumn<List<String>, String> idColumn;
+    @FXML private TableColumn<List<String>, String> typeColumn;
+    @FXML private TableColumn<List<String>, String> statusColumn;
+    @FXML private TableColumn<List<String>, String> stationColumn;
+    @FXML private TableColumn<List<String>, String> hoursColumn;
+    @FXML private TableColumn<List<String>, String> updatedColumn;
+    @FXML private ComboBox<String> statusBox;
+    @FXML private TextField stationField;
+    @FXML private Button updateButton;
+    @FXML private Label errorLabel;
+
+    private ResourcePoolClientController controller;
+
+    /** Called by FXMLLoader once the @FXML fields are set. */
+    @FXML
+    private void initialize() {
+        // Same order as the values in each row of ResourcePoolClientController.
+        List<TableColumn<List<String>, String>> columns =
+                List.of(idColumn, typeColumn, statusColumn, stationColumn, hoursColumn, updatedColumn);
+        for (int i = 0; i < columns.size(); i++) {
+            int index = i;
+            columns.get(i).setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().get(index)));
+        }
+
+        BooleanBinding noSelection = table.getSelectionModel().selectedItemProperty().isNull();
+        BooleanBinding badStation = Bindings.createBooleanBinding(
+                () -> !isValidStation(stationField.getText()), stationField.textProperty());
+        statusBox.disableProperty().bind(noSelection);
+        stationField.disableProperty().bind(noSelection);
+        updateButton.disableProperty().bind(noSelection.or(badStation));
+
+        table.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> fillForm(row));
+    }
+
+    /** Connects the screen to its control class and shows the pool. Call once, after loading. */
+    public void setController(ResourcePoolClientController controller) {
+        this.controller = controller;
+        statusBox.getItems().setAll(controller.statusChoices());
+        controller.addListener(this);
+        controller.loadPool();
+    }
+
+    @FXML
+    public void onUpdateStatusClicked() {
+        clearError();
+        controller.updateEquipmentStatus(selectedId(), statusBox.getValue(),
+                Integer.parseInt(stationField.getText().strip()));
+    }
+
+    /** Replaces the table rows, keeping the same item selected. */
+    public void showResources(List<String> rows) {
+        List<String> selected = table.getSelectionModel().getSelectedItem();
+        String selectedId = selected == null ? null : selected.get(ID);
+        table.getSelectionModel().clearSelection();
+        table.getItems().setAll(rows.stream()
+                .map(row -> List.of(row.split(ResourcePoolClientController.COLUMN_SEPARATOR)))
+                .toList());
+        table.getItems().stream()
+                .filter(row -> row.get(ID).equals(selectedId))
+                .findFirst()
+                .ifPresent(row -> table.getSelectionModel().select(row));
+    }
+
+    @Override
+    public void onServerResponse(Object response) {
+        if (response instanceof List<?> rows) {
+            onFxThread(() -> showResources(rows.stream().map(String::valueOf).toList()));
+        }
+    }
+
+    @Override
+    public void showError(String message) {
+        onFxThread(() -> {
+            errorLabel.setText(message);
+            errorLabel.setVisible(true);
+            errorLabel.setManaged(true);
+        });
+    }
+
+    private void fillForm(List<String> row) {
+        if (row == null) {
+            statusBox.setValue(null);
+            stationField.clear();
+            return;
+        }
+        statusBox.setValue(row.get(STATUS));
+        stationField.setText(row.get(STATION));
+    }
+
+    private int selectedId() {
+        return Integer.parseInt(table.getSelectionModel().getSelectedItem().get(ID));
+    }
+
+    private void clearError() {
+        errorLabel.setText("");
+        errorLabel.setVisible(false);
+        errorLabel.setManaged(false);
+    }
+
+    private static boolean isValidStation(String station) {
+        try {
+            return Integer.parseInt(station.strip()) >= 1;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private static void onFxThread(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
+    }
+}

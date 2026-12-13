@@ -1,6 +1,7 @@
 package client.boundary;
 
 import client.control.ClientListener;
+import client.control.CrisisSyncClient;
 import client.control.LoginClientController;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -9,6 +10,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * First screen (class_ecb): controller of LoginScreen.fxml. The layout is in the FXML (edit it
@@ -31,6 +33,7 @@ public class LoginScreen implements ClientListener {
     @FXML private Label errorLabel;
 
     private LoginClientController controller;
+    private Consumer<CrisisSyncClient> onLoggedIn;
 
     /** Connects the screen to its control class. Call once, after loading the FXML. */
     public void setController(LoginClientController controller) {
@@ -48,7 +51,13 @@ public class LoginScreen implements ClientListener {
             return;
         }
         clearError();
+        setBusy(true);
         controller.login(host.strip(), parsePort(port));
+    }
+
+    /** Called with the connection once logging in succeeds. */
+    public void setOnLoggedIn(Consumer<CrisisSyncClient> onLoggedIn) {
+        this.onLoggedIn = onLoggedIn;
     }
 
     public void showLoginError(String message) {
@@ -59,12 +68,30 @@ public class LoginScreen implements ClientListener {
 
     @Override
     public void onServerResponse(Object response) {
-        // Nothing answers yet: CS-67 connects and reacts here.
+        if (response instanceof CrisisSyncClient client) {
+            onFxThread(() -> {
+                setBusy(false);
+                if (onLoggedIn != null) {
+                    onLoggedIn.accept(client);
+                }
+            });
+        }
     }
 
     @Override
     public void showError(String message) {
-        onFxThread(() -> showLoginError(message));
+        onFxThread(() -> {
+            setBusy(false);
+            showLoginError(message);
+        });
+    }
+
+    /** While connecting: locks the form and shows "Connecting...". */
+    void setBusy(boolean busy) {
+        hostField.setDisable(busy);
+        portField.setDisable(busy);
+        loginButton.setDisable(busy);
+        loginButton.setText(busy ? "Connecting..." : "Log in");
     }
 
     private void clearError() {
