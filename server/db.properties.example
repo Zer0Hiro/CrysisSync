@@ -1,0 +1,7 @@
+# Copy to db.properties next to the server jar (or in the working directory when run
+# from the IDE) and fill in your MySQL details. db.properties is not committed.
+db.url=jdbc:mysql://localhost:3306/crisissync_proto
+db.user=root
+db.password=root
+# Optional, default 5555
+server.port=5555

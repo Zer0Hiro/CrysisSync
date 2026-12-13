@@ -83,18 +83,31 @@ public class ResourcePoolScreen implements ClientListener {
                 Integer.parseInt(stationField.getText().strip()));
     }
 
-    /** Replaces the table rows, keeping the same item selected. */
+    /**
+     * Replaces the table rows, keeping the same item selected. If that item did not change, the
+     * status and station being edited stay, so another user's update does not erase them.
+     */
     public void showResources(List<String> rows) {
         List<String> selected = table.getSelectionModel().getSelectedItem();
-        String selectedId = selected == null ? null : selected.get(ID);
+        String status = statusBox.getValue();
+        String station = stationField.getText();
         table.getSelectionModel().clearSelection();
         table.getItems().setAll(rows.stream()
                 .map(row -> List.of(row.split(ResourcePoolClientController.COLUMN_SEPARATOR)))
                 .toList());
+        if (selected == null) {
+            return;
+        }
         table.getItems().stream()
-                .filter(row -> row.get(ID).equals(selectedId))
+                .filter(row -> row.get(ID).equals(selected.get(ID)))
                 .findFirst()
-                .ifPresent(row -> table.getSelectionModel().select(row));
+                .ifPresent(row -> {
+                    table.getSelectionModel().select(row);
+                    if (row.equals(selected)) {
+                        statusBox.setValue(status);
+                        stationField.setText(station);
+                    }
+                });
     }
 
     @Override

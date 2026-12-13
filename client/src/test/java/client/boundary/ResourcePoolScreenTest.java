@@ -1,5 +1,6 @@
 package client.boundary;
 
+import client.control.FakeServerClient;
 import client.control.ResourcePoolClientController;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -14,9 +15,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -35,6 +33,7 @@ class ResourcePoolScreenTest {
 
     private static final String SEEDED = "2026-12-09 10:00";
 
+    private FakeServerClient server;
     private Parent root;
     private ResourcePoolScreen screen;
     private TableView<List<String>> table;
@@ -58,11 +57,11 @@ class ResourcePoolScreenTest {
     @BeforeEach
     void buildScreen() throws Exception {
         callFx(() -> {
-            Clock clock = Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC);
+            server = new FakeServerClient();
             FXMLLoader loader = new FXMLLoader(ResourcePoolScreen.class.getResource(ResourcePoolScreen.FXML));
             root = loader.load();
             screen = loader.getController();
-            screen.setController(new ResourcePoolClientController(clock));
+            screen.setController(new ResourcePoolClientController(server));
             table = (TableView<List<String>>) root.lookup(".table-view");
             statusBox = (ComboBox<String>) root.lookup(".combo-box");
             stationField = (TextField) root.lookup(".text-field");
@@ -223,6 +222,43 @@ class ResourcePoolScreenTest {
             return null;
         });
         assertFalse(callFx(errorLabel::isVisible));
+    }
+
+    /**
+     * Description: another client's update must not erase what this user is typing.
+     * Input: select row 101, choose "Reserved", type station "9", then a push that changes item 105.
+     * Expected: row 105 shows the change; row 101 is still selected with "Reserved" and "9" in the form.
+     */
+    @Test
+    void anotherClientsUpdateKeepsWhatIsBeingTyped() throws Exception {
+        select(0);
+        callFx(() -> {
+            statusBox.setValue("Reserved");
+            stationField.setText("9");
+            server.pushAvailable(105, 4);
+            return null;
+        });
+        assertEquals("4", cells(4).get(3));
+        assertEquals(0, (int) callFx(() -> table.getSelectionModel().getSelectedIndex()));
+        assertEquals("Reserved", callFx(statusBox::getValue));
+        assertEquals("9", callFx(stationField::getText));
+    }
+
+    /**
+     * Description: when the selected item itself changes, the form shows what the server now holds.
+     * Input: select row 101, type station "9", then a push that moves item 101 to station 2.
+     * Expected: row 101 and the station field both show "2".
+     */
+    @Test
+    void anUpdateToTheSelectedItemRefillsTheForm() throws Exception {
+        select(0);
+        setStation("9");
+        callFx(() -> {
+            server.pushAvailable(101, 2);
+            return null;
+        });
+        assertEquals("2", cells(0).get(3));
+        assertEquals("2", callFx(stationField::getText));
     }
 
     private List<String> cells(int row) throws Exception {

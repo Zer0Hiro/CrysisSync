@@ -1,23 +1,21 @@
 package client.control;
 
 import common.entity.resource.Equipment;
-import common.entity.resource.EquipmentType;
 import common.entity.resource.ResourceStatus;
 import common.entity.resource.Station;
+import common.protocol.MessageType;
 import ocsfplus.protocol.MessageEnvelope;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.stream.Stream;
 
 /**
- * Controller of the resource pool screen (class_ecb). Until the server calls exist (CS-69)
- * the pool is kept in memory, starting with the 5 rows of sql/crisissync_proto.sql.
+ * Controller of the resource pool screen (class_ecb). Loads the pool from the server, sends
+ * updates, and follows the RESOURCE_UPDATED pushes, so every client shows the same rows.
  * It reports the pool as one text per item, the columns joined by COLUMN_SEPARATOR:
  * id, type, status, station, engine hours, last status update.
  * class_ecb also lists transfer and crew availability, which Task2 does not ask for.
@@ -28,25 +26,17 @@ public class ResourcePoolClientController extends ClientController {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private final Clock clock;
-    private final Map<Integer, Equipment> pool = new LinkedHashMap<>();
+    /** The equipment as the server last sent it, by id. Replies arrive on the network thread. */
+    private final Map<Integer, Equipment> pool = new ConcurrentSkipListMap<>();
 
-    public ResourcePoolClientController() {
-        this(Clock.systemDefaultZone());
-    }
-
-    /** Takes the clock so tests can fix the update time. */
-    public ResourcePoolClientController(Clock clock) {
-        this.clock = clock;
-        put(101, EquipmentType.AMBULANCE, ResourceStatus.AVAILABLE, new Station(1), 420);
-        put(102, EquipmentType.FIRE_TRUCK, ResourceStatus.AVAILABLE, new Station(1), 890);
-        put(103, EquipmentType.BULLDOZER, ResourceStatus.OUT_OF_SERVICE, new Station(2), 1540);
-        put(104, EquipmentType.DECONTAMINATION_TENT, ResourceStatus.AVAILABLE, new Station(3), 110);
-        put(105, EquipmentType.GENERATOR, ResourceStatus.RESERVED, new Station(2), 630);
+    public ResourcePoolClientController(CrisisSyncClient client) {
+        super(client);
+        subscribe(MessageType.RESOURCE_UPDATED);
     }
 
     public void loadPool() {
-        notifyResponse(rows());
+        // false: the whole pool, not only the available items.
+        sendRequest(MessageType.LOAD_RESOURCES, Boolean.FALSE);
     }
 
     /** The statuses a user may choose (Task2 B.3), spelled as in the table. */
@@ -58,17 +48,28 @@ public class ResourcePoolClientController extends ClientController {
 
     /**
      * One save for status and station (Task2 B.3). The status is one of statusChoices(), as text,
-     * so the screen never touches the entity enum. The screen only sends valid values.
+     * so the screen never touches the entity enum. The server sets the update time, and the table
+     * changes when its push arrives.
      */
     public void updateEquipmentStatus(int equipmentId, String status, int stationId) {
-        Equipment item = pool.get(equipmentId);
-        put(equipmentId, item.getType(), statusOf(status), new Station(stationId), item.getEngineHours());
-        loadPool();
+        Equipment current = pool.get(equipmentId);
+        sendRequest(MessageType.UPDATE_EQUIPMENT_STATUS, new Equipment(equipmentId, current.getType(),
+                statusOf(status), new Station(stationId), current.getEngineHours(),
+                current.getLastStatusUpdate()));
     }
 
     @Override
     public void handleResponse(MessageEnvelope response) {
-        // No server replies yet: CS-69 handles LOAD_RESOURCES and RESOURCE_UPDATED here.
+        if (!response.isOk()) {
+            notifyError(response.getErrorMessage());
+        } else if (response.isAction(MessageType.LOAD_RESOURCES)) {
+            ((List<?>) response.getPayload()).forEach(item -> store((Equipment) item));
+            notifyResponse(rows());
+        } else if (response.isAction(MessageType.RESOURCE_UPDATED)) {
+            store((Equipment) response.getPayload());
+            notifyResponse(rows());
+        }
+        // A successful update needs nothing here: the RESOURCE_UPDATED push carries the new row.
     }
 
     /** The assignment's spelling of an enum value: OUT_OF_SERVICE becomes OutOfService. */
@@ -87,8 +88,8 @@ public class ResourcePoolClientController extends ClientController {
                 .orElseThrow();
     }
 
-    private void put(int id, EquipmentType type, ResourceStatus status, Station station, int engineHours) {
-        pool.put(id, new Equipment(id, type, status, station, engineHours, LocalDateTime.now(clock)));
+    private void store(Equipment item) {
+        pool.put(item.getResourceId(), item);
     }
 
     private List<String> rows() {

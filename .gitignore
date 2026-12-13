@@ -35,3 +35,6 @@ Thumbs.db
 *.zip
 # Temporary Visual Paradigm XML layout export
 tmp_vp_xml/
+
+# Server MySQL credentials (copy server/db.properties.example)
+db.properties
