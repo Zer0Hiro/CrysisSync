@@ -87,7 +87,7 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
                 case UPDATED -> MessageEnvelope.ok(request, null);
                 case NOT_FOUND -> MessageEnvelope.notFound(request, "No equipment " + edited.getResourceId());
                 case CONFLICT -> MessageEnvelope.conflict(request, "Equipment " + edited.getResourceId()
-                        + " is no longer available: another user reserved it first.");
+                        + " cannot be reserved: it is no longer available.");
             };
         }
         return MessageEnvelope.badRequest(request, "Unsupported action " + request.getAction());
