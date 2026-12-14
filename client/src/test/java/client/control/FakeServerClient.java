@@ -58,6 +58,12 @@ public class FakeServerClient extends CrisisSyncClient {
         offline = true;
     }
 
+    /** As if the server went away: runs what CrisisSyncClient runs on a dead connection. */
+    public void dropConnection() {
+        offline = true;
+        connectionClosed();
+    }
+
     /** As if another client made this item Available at the given station. */
     public void pushAvailable(int id, int station) {
         Equipment old = stored.get(id);

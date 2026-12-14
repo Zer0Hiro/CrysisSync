@@ -1,6 +1,7 @@
 package server.boundary;
 
 import atlantafx.base.theme.Styles;
+import common.FxThread;
 import javafx.application.Platform;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -78,7 +79,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
      */
     @Override
     public void updateClientStatus(String clientId, String ip, String host, ClientStatus status) {
-        runOnFx(() -> {
+        FxThread.run(() -> {
             ClientRow row = findById(clientId);
             if (row == null && status == ClientStatus.CONNECTED) {
                 row = findDisconnected(ip, host);
@@ -117,7 +118,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
      * Called by ServerApp once the server is listening.
      */
     public void showServerAddress(String ip, int port) {
-        runOnFx(() -> serverAddress.setText("Listening on " + ip + ":" + port));
+        FxThread.run(() -> serverAddress.setText("Listening on " + ip + ":" + port));
     }
 
     /** Appends one plain (INFO) line to the log. */
@@ -130,7 +131,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
     @Override
     public void appendLog(LogType type, String entry) {
         LogEntry line = new LogEntry(LocalTime.now().format(TIME), type, entry);
-        runOnFx(() -> {
+        FxThread.run(() -> {
             log.add(line);
             // after the next layout pass, so the new line is fully in view
             Platform.runLater(() -> logTable.scrollTo(log.size() - 1));
@@ -153,14 +154,6 @@ public class ServerMonitorScreen implements ServerMonitorListener {
             case BROADCAST -> Styles.TEXT;
             case INFO -> Styles.TEXT_MUTED;
         };
-    }
-
-    private static void runOnFx(Runnable action) {
-        if (Platform.isFxApplicationThread()) {
-            action.run();
-        } else {
-            Platform.runLater(action);
-        }
     }
 
     // --------------------------------------------------------------------- cells

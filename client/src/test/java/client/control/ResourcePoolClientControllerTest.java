@@ -169,6 +169,19 @@ class ResourcePoolClientControllerTest {
     }
 
     /**
+     * Description: a dead connection is reported without the user doing anything.
+     * Input: loadPool(), then the connection drops.
+     * Expected: the error "Disconnected: Connection closed" and no new request.
+     */
+    @Test
+    void droppedConnectionIsReportedAtOnce() {
+        controller.loadPool();
+        server.dropConnection();
+        assertEquals(List.of("Disconnected: Connection closed"), errors);
+        assertEquals(1, server.requests().size());
+    }
+
+    /**
      * Description: the controller offers the screen the assignment's three statuses as text.
      * Input: statusChoices().
      * Expected: Available, Reserved, OutOfService; the crew-only Unavailable is not offered.

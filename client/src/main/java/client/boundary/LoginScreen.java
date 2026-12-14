@@ -3,7 +3,7 @@ package client.boundary;
 import client.control.ClientListener;
 import client.control.CrisisSyncClient;
 import client.control.LoginClientController;
-import javafx.application.Platform;
+import common.FxThread;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -69,7 +69,7 @@ public class LoginScreen implements ClientListener {
     @Override
     public void onServerResponse(Object response) {
         if (response instanceof CrisisSyncClient client) {
-            onFxThread(() -> {
+            FxThread.run(() -> {
                 setBusy(false);
                 if (onLoggedIn != null) {
                     onLoggedIn.accept(client);
@@ -80,7 +80,7 @@ public class LoginScreen implements ClientListener {
 
     @Override
     public void showError(String message) {
-        onFxThread(() -> {
+        FxThread.run(() -> {
             setBusy(false);
             showLoginError(message);
         });
@@ -98,14 +98,6 @@ public class LoginScreen implements ClientListener {
         errorLabel.setText("");
         errorLabel.setVisible(false);
         errorLabel.setManaged(false);
-    }
-
-    private static void onFxThread(Runnable action) {
-        if (Platform.isFxApplicationThread()) {
-            action.run();
-        } else {
-            Platform.runLater(action);
-        }
     }
 
     /** Returns an error message, or empty when the host is acceptable. */

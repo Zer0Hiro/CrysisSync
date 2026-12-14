@@ -23,6 +23,9 @@ public abstract class ClientController {
 
     protected ClientController(CrisisSyncClient client) {
         this.client = client;
+        // A dead connection is reported at once, not on the next request. The client keeps one
+        // callback, so the newest controller, the one behind the screen on display, gets it.
+        client.setOnDisconnected(reason -> notifyError("Disconnected: " + reason));
     }
 
     public void addListener(ClientListener listener) {

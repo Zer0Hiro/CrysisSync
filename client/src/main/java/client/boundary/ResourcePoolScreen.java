@@ -2,7 +2,7 @@ package client.boundary;
 
 import client.control.ClientListener;
 import client.control.ResourcePoolClientController;
-import javafx.application.Platform;
+import common.FxThread;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -113,13 +113,13 @@ public class ResourcePoolScreen implements ClientListener {
     @Override
     public void onServerResponse(Object response) {
         if (response instanceof List<?> rows) {
-            onFxThread(() -> showResources(rows.stream().map(String::valueOf).toList()));
+            FxThread.run(() -> showResources(rows.stream().map(String::valueOf).toList()));
         }
     }
 
     @Override
     public void showError(String message) {
-        onFxThread(() -> {
+        FxThread.run(() -> {
             errorLabel.setText(message);
             errorLabel.setVisible(true);
             errorLabel.setManaged(true);
@@ -151,14 +151,6 @@ public class ResourcePoolScreen implements ClientListener {
             return Integer.parseInt(station.strip()) >= 1;
         } catch (NumberFormatException e) {
             return false;
-        }
-    }
-
-    private static void onFxThread(Runnable action) {
-        if (Platform.isFxApplicationThread()) {
-            action.run();
-        } else {
-            Platform.runLater(action);
         }
     }
 }
