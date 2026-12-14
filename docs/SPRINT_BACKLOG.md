@@ -26,39 +26,6 @@ Backlog and sprints are managed in Linear (team `CS`). Issue IDs below (`CS-N`) 
 
 Members may help outside their area; the final decision in an area stays with its owner.
 
-## Product Backlog (Assignment 3 – full system)
-
-Development tasks for the construction phase up to the final submission, derived from the use cases (`docs/usecase/UseCaseSpecifications.md`) and the Assignment 1 requirements.
-
-| Issue | Task | Use cases |
-|---|---|---|
-| **Core and access** | | |
-| CS-33 | Login with username/password and role routing for 5 user types | UC-01, UC-16 |
-| CS-34 | Full entity model with ORM: users, crew, equipment, events, tasks | all |
-| CS-49 | Audit log of every state change with timestamp and user | UC-19 |
-| CS-50 | Data loader utility from SQL/JSON/CSV | UC-18 |
-| **Tasks and events** | | |
-| CS-35 | Task tree as a DAG with cycle detection on dependency changes | UC-04, UC-25 |
-| CS-36 | Task state machine: Blocked, Ready, Active, Completed, Cancelled | UC-03, UC-08, UC-09 |
-| CS-47 | Event close with cost calculation and billing Adapter (mock) | UC-13, UC-30, UC-31, UC-34 |
-| CS-48 | Event cancellation with cascading task cancellation | UC-10, UC-28 |
-| **Resources and allocation** | | |
-| CS-37 | All-or-nothing resource package reservation | UC-05, UC-26, UC-29 |
-| CS-38 | Automatic allocation with pluggable criteria and 2 alternative retries | UC-06, UC-27 |
-| CS-39 | Equipment breakdown during an active task and replacement | UC-11, UC-12 |
-| CS-40 | Server push of task and resource changes (no polling) | UC-07 |
-| **User interfaces** | | |
-| CS-41 | Live event status screen | UC-07, UC-32 |
-| CS-42 | Dispatcher UI | UC-02, UC-03 |
-| CS-43 | Field Commander UI | UC-04, UC-05, UC-06 |
-| CS-44 | Field Crew Member UI | UC-08, UC-33 |
-| CS-45 | Logistics Officer UI | UC-22, UC-23, UC-24 |
-| CS-46 | System Administrator UI | UC-17 |
-| **Reports** | | |
-| CS-51 | Monthly reports framework and resource utilization report | UC-14, UC-20, UC-21 |
-| CS-52 | SLA report | UC-15 |
-| CS-53 | On-demand report for a chosen past month | UC-14, UC-21 |
-
 ## Sprint Backlog
 
 Hours are estimates made at sprint planning. Status is the state at the end of the sprint: **Done** or **Carried over**. Parent issues that only group sub-issues (CS-57 class diagram, CS-72 documentation, CS-73 client–server integration) are not listed separately, so hours are not counted twice.
