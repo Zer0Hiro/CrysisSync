@@ -16,6 +16,7 @@ import java.util.List;
  * In-memory ResourceDAO for tests: no MySQL. Injected into the controllers in
  * place of the real DAO. Holds a list of equipment, applies updates to it,
  * records the update calls, and can be told to fail with an SQLException.
+ * Its methods are synchronized, like the row lock, because OCSF runs each client on its own thread.
  */
 public class FakeResourceDAO extends ResourceDAO {
 
@@ -47,7 +48,7 @@ public class FakeResourceDAO extends ResourceDAO {
     }
 
     @Override
-    public List<Resource> findAll() throws SQLException {
+    public synchronized List<Resource> findAll() throws SQLException {
         if (failWith != null) {
             throw failWith;
         }
@@ -55,14 +56,14 @@ public class FakeResourceDAO extends ResourceDAO {
     }
 
     @Override
-    public UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
+    public synchronized UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
         if (failWith != null) {
             throw failWith;
         }
         updates.add(new UpdateCall(resourceId, status, stationId));
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i) instanceof Equipment e && e.getResourceId() == resourceId) {
-                // Same rule as ResourceDAO, without the row lock.
+                // Same rule as ResourceDAO; synchronized stands in for its row lock.
                 if (status == ResourceStatus.RESERVED && !e.isAvailable()) {
                     return UpdateResult.CONFLICT;
                 }

@@ -1,6 +1,7 @@
 package server.control;
 
 import common.entity.resource.Resource;
+import common.entity.resource.ResourceStatus;
 import common.protocol.MessageType;
 import ocsf.server.ConnectionToClient;
 import ocsfplus.protocol.MessageEnvelope;
@@ -55,6 +56,7 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
     private void registerHandlers() {
         registerHandler(MessageType.LOAD_RESOURCES, this);
         registerHandler(MessageType.UPDATE_EQUIPMENT_STATUS, this);
+        registerHandler(MessageType.MANUAL_RESERVATION, this);
     }
 
     @Override
@@ -77,11 +79,14 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
             Boolean availableOnly = request.getPayload() instanceof Boolean b ? b : Boolean.FALSE;
             return MessageEnvelope.ok(request, new ArrayList<>(pool.findResources(availableOnly)));
         }
-        if (request.isAction(MessageType.UPDATE_EQUIPMENT_STATUS)) {
+        boolean reserve = request.isAction(MessageType.MANUAL_RESERVATION);
+        if (reserve || request.isAction(MessageType.UPDATE_EQUIPMENT_STATUS)) {
             if (!(request.getPayload() instanceof Resource edited) || edited.getStation() == null) {
-                return MessageEnvelope.badRequest(request, "Expected the edited equipment as payload");
+                return MessageEnvelope.badRequest(request, "Expected the equipment, with its station, as payload");
             }
-            UpdateResult result = pool.updateEquipment(edited.getResourceId(), edited.getStatus(),
+            // A reservation always sets RESERVED, whatever status the client sent.
+            ResourceStatus status = reserve ? ResourceStatus.RESERVED : edited.getStatus();
+            UpdateResult result = pool.updateEquipment(edited.getResourceId(), status,
                     edited.getStation().getStationId(), nameOf(client));
             return switch (result) {
                 case UPDATED -> MessageEnvelope.ok(request, null);
