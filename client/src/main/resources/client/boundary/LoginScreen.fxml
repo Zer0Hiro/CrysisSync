@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Login screen. Layout only; the code is in client.boundary.LoginScreen (the fx:controller).
+  ClientApp sets the PrimerLight theme, so Scene Builder's preview looks plainer than the
+  running app.
+-->
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="client.boundary.LoginScreen"
+      alignment="CENTER" spacing="16" prefWidth="420" prefHeight="380">
+    <padding>
+        <Insets top="24" right="24" bottom="24" left="24"/>
+    </padding>
+
+    <Label text="Log in to CrisisSync" styleClass="title-3"/>
+
+    <GridPane alignment="CENTER" hgap="8" vgap="8">
+        <Label text="Host" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+        <TextField fx:id="hostField" promptText="Server host or IP address"
+                   GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+        <Label text="Port" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+        <TextField fx:id="portField" promptText="Port"
+                   GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+    </GridPane>
+
+    <Label fx:id="errorLabel" styleClass="danger" wrapText="true" managed="false" visible="false"/>
+
+    <Button fx:id="loginButton" text="Log in" defaultButton="true" onAction="#onLoginClicked"/>
+</VBox>
