@@ -2,7 +2,8 @@ package common.protocol;
 
 /**
  * The action of a request or a server push, sent as the action of an OCSF+ MessageEnvelope.
- * The prototype handles LOAD_RESOURCES, UPDATE_EQUIPMENT_STATUS and the RESOURCE_UPDATED push.
+ * The prototype handles LOAD_RESOURCES, UPDATE_EQUIPMENT_STATUS, MANUAL_RESERVATION
+ * and the RESOURCE_UPDATED push.
  */
 public enum MessageType {
     LOGIN,

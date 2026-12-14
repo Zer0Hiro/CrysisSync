@@ -20,6 +20,9 @@ import java.util.List;
  */
 public class ResourceDAO {
 
+    /** Result of updateStatus. */
+    public enum UpdateResult { UPDATED, NOT_FOUND, CONFLICT }
+
     private static final String SELECT_ALL_SQL =
             "SELECT equipment_id, equipment_type, status, current_station_id, "
             + "engine_hours, last_status_update "
@@ -30,6 +33,10 @@ public class ResourceDAO {
             "UPDATE Equipment "
             + "SET status = ?, current_station_id = ?, last_status_update = NOW(), version = version + 1 "
             + "WHERE equipment_id = ?";
+
+    /** Locks the item's row until the transaction ends (pessimistic locking, Task2 B.4). */
+    private static final String LOCK_SQL =
+            "SELECT status FROM Equipment WHERE equipment_id = ? FOR UPDATE";
 
     private final DBConnector connector;
 
@@ -57,17 +64,50 @@ public class ResourceDAO {
     }
 
     /**
-     * Sets the status and station of one item.
+     * Sets the status and station of one item. Locks the row first, so a second request
+     * for the same item waits, then sees the new status.
      *
-     * @return false if there is no item with this id
+     * @return CONFLICT if the item is to be reserved but is no longer available
      */
-    public boolean updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
-        try (Connection conn = connector.openConnection();
-             PreparedStatement ps = conn.prepareStatement(UPDATE_STATUS_SQL)) {
-            ps.setString(1, statusToDb(status));
-            ps.setInt(2, stationId);
-            ps.setInt(3, resourceId);
-            return ps.executeUpdate() == 1;
+    public UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
+        try (Connection conn = connector.openConnection()) {
+            // One transaction: nothing is saved until commit(), and the row lock is held until then.
+            conn.setAutoCommit(false);
+            try {
+                ResourceStatus current;
+                // Waits here while another transaction holds the lock on this row, then reads
+                // the status that transaction committed.
+                try (PreparedStatement lock = conn.prepareStatement(LOCK_SQL)) {
+                    lock.setInt(1, resourceId);
+                    try (ResultSet rs = lock.executeQuery()) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return UpdateResult.NOT_FOUND;
+                        }
+                        current = statusFromDb(rs.getString("status"));
+                    }
+                }
+                // The item is no longer available, e.g. another client reserved it first
+                // (race condition). Only reserving is refused; other updates, such as
+                // OutOfService back to Available, go through.
+                if (status == ResourceStatus.RESERVED && current != ResourceStatus.AVAILABLE) {
+                    conn.rollback();
+                    return UpdateResult.CONFLICT;
+                }
+                try (PreparedStatement ps = conn.prepareStatement(UPDATE_STATUS_SQL)) {
+                    ps.setString(1, statusToDb(status));
+                    ps.setInt(2, stationId);
+                    ps.setInt(3, resourceId);
+                    ps.executeUpdate();
+                }
+                // Saves the change and releases the lock, so the next waiting request continues.
+                conn.commit();
+                return UpdateResult.UPDATED;
+            } catch (SQLException e) {
+                // Undo a half-done update and release the lock before reporting the error.
+                conn.rollback();
+                throw e;
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package server.control;
 
 import common.entity.resource.Resource;
+import common.entity.resource.ResourceStatus;
 import common.protocol.MessageType;
 import ocsf.server.ConnectionToClient;
 import ocsfplus.protocol.MessageEnvelope;
@@ -11,6 +12,7 @@ import server.control.support.ClientBroadcaster;
 import server.control.support.LogType;
 import server.control.support.ServerMonitorListener;
 import server.control.support.ServerMonitorListener.ClientStatus;
+import server.dao.ResourceDAO.UpdateResult;
 
 import java.net.InetAddress;
 import java.sql.SQLException;
@@ -54,20 +56,21 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
     private void registerHandlers() {
         registerHandler(MessageType.LOAD_RESOURCES, this);
         registerHandler(MessageType.UPDATE_EQUIPMENT_STATUS, this);
+        registerHandler(MessageType.MANUAL_RESERVATION, this);
     }
 
     @Override
     public MessageEnvelope handle(MessageEnvelope request, ConnectionToClient client) {
         monitor.appendLog(LogType.REQUEST, nameOf(client) + ": " + request.getAction());
         try {
-            return route(request);
+            return route(request, client);
         } catch (SQLException e) {
             monitor.appendLog(LogType.INFO, "Database error on " + request.getAction() + ": " + e.getMessage());
             return MessageEnvelope.error(request, "Database error: " + e.getMessage());
         }
     }
 
-    private MessageEnvelope route(MessageEnvelope request) throws SQLException {
+    private MessageEnvelope route(MessageEnvelope request, ConnectionToClient client) throws SQLException {
         ResourcePoolController pool = resourcePool;
         if (pool == null) {
             return MessageEnvelope.error(request, "Server is not ready");
@@ -76,15 +79,21 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
             Boolean availableOnly = request.getPayload() instanceof Boolean b ? b : Boolean.FALSE;
             return MessageEnvelope.ok(request, new ArrayList<>(pool.findResources(availableOnly)));
         }
-        if (request.isAction(MessageType.UPDATE_EQUIPMENT_STATUS)) {
+        boolean reserve = request.isAction(MessageType.MANUAL_RESERVATION);
+        if (reserve || request.isAction(MessageType.UPDATE_EQUIPMENT_STATUS)) {
             if (!(request.getPayload() instanceof Resource edited) || edited.getStation() == null) {
-                return MessageEnvelope.badRequest(request, "Expected the edited equipment as payload");
+                return MessageEnvelope.badRequest(request, "Expected the equipment, with its station, as payload");
             }
-            boolean updated = pool.updateEquipment(edited.getResourceId(), edited.getStatus(),
-                    edited.getStation().getStationId());
-            return updated
-                    ? MessageEnvelope.ok(request, null)
-                    : MessageEnvelope.notFound(request, "No equipment " + edited.getResourceId());
+            // A reservation always sets RESERVED, whatever status the client sent.
+            ResourceStatus status = reserve ? ResourceStatus.RESERVED : edited.getStatus();
+            UpdateResult result = pool.updateEquipment(edited.getResourceId(), status,
+                    edited.getStation().getStationId(), nameOf(client));
+            return switch (result) {
+                case UPDATED -> MessageEnvelope.ok(request, null);
+                case NOT_FOUND -> MessageEnvelope.notFound(request, "No equipment " + edited.getResourceId());
+                case CONFLICT -> MessageEnvelope.conflict(request, "Equipment " + edited.getResourceId()
+                        + " cannot be reserved: it is no longer available.");
+            };
         }
         return MessageEnvelope.badRequest(request, "Unsupported action " + request.getAction());
     }

@@ -353,3 +353,28 @@ asks the strategy for the next-best resource (REQ-06), at most
 **Broadcast after commit:** `NotificationController` pushes the change to all
 clients only after the transaction commits, so no screen shows a reservation
 that was rolled back.
+
+**In the prototype (Task2 B.4).** The prototype has no tasks or packages yet, so
+the race happens on one Equipment row: several clients set item 101 to
+`Reserved` at the same moment from the update form. `ResourceDAO.updateStatus`
+applies the same approach to that one row, in one JDBC transaction:
+
+1. Turn off auto-commit.
+2. `SELECT status FROM Equipment WHERE equipment_id = ? FOR UPDATE` locks the row.
+3. If the request reserves the item and it is no longer `AVAILABLE`, roll back
+   and return `CONFLICT`. Other updates, such as `OutOfService` back to
+   `Available`, are not refused.
+4. Otherwise `UPDATE` the status, station and `last_status_update = NOW()`, and
+   commit. This releases the lock.
+
+`ResourcePoolController` logs `LOCK` for the client that won and `BLOCKED` for
+each client that was refused, and broadcasts the item only after a commit.
+`CrisisSyncServer` answers the refused clients with `CONFLICT`. With three
+clients, one is updated and the other two get a conflict, and all three screens
+show the row as MySQL holds it.
+
+`ResourceDAOLockingTest` checks this against MySQL:
+three simultaneous reservations of 101 give exactly
+one `UPDATED`, and a request waits while another transaction holds the lock.
+Without `FOR UPDATE` the waiting test always fails, and the
+three-client test usually does.

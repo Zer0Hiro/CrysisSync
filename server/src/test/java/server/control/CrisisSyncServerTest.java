@@ -26,10 +26,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -129,8 +131,23 @@ class CrisisSyncServerTest {
         Resource item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Resource.class);
         assertEquals(103, item.getResourceId());
         assertEquals(ResourceStatus.AVAILABLE, item.getStatus());
+        assertTrue(monitor.has(LogType.LOCK, "103"));
         assertTrue(monitor.has(LogType.UPDATE, "103"));
         assertTrue(monitor.has(LogType.BROADCAST, "103"));
+    }
+
+    @Test
+    void reservingAnItemThatIsAlreadyReservedIsAConflictAndNotPushed() throws Exception {
+        EnhancedClient writer = connect();
+
+        // 102 is already Reserved.
+        MessageEnvelope response = send(writer, MessageType.UPDATE_EQUIPMENT_STATUS,
+                edited(102, ResourceStatus.RESERVED, 3));
+
+        assertEquals(ResponseStatus.CONFLICT, response.getStatus());
+        assertTrue(response.getErrorMessage().contains("102"));
+        assertTrue(monitor.has(LogType.BLOCKED, "102"));
+        assertFalse(monitor.has(LogType.BROADCAST, "102"));
     }
 
     @Test
@@ -147,6 +164,84 @@ class CrisisSyncServerTest {
 
         assertEquals(ResponseStatus.BAD_REQUEST, response.getStatus());
         assertTrue(dao.updates.isEmpty());
+    }
+
+    @Test
+    void reservationIsSavedAndPushedToEveryClient() throws Exception {
+        EnhancedClient dispatcher = connect();
+        EnhancedClient other = connect();
+        CompletableFuture<MessageEnvelope> pushed = new CompletableFuture<>();
+        other.onPush(MessageType.RESOURCE_UPDATED, pushed::complete);
+
+        MessageEnvelope response = send(dispatcher, MessageType.MANUAL_RESERVATION,
+                edited(101, ResourceStatus.AVAILABLE, 2));
+
+        assertEquals(ResponseStatus.OK, response.getStatus());
+        // The server reserves, whatever status the client sent.
+        assertEquals(List.of(new FakeResourceDAO.UpdateCall(101, ResourceStatus.RESERVED, 2)), dao.updates);
+        Resource item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Resource.class);
+        assertEquals(101, item.getResourceId());
+        assertEquals(ResourceStatus.RESERVED, item.getStatus());
+        assertTrue(monitor.has(LogType.REQUEST, "MANUAL_RESERVATION"));
+        assertTrue(monitor.has(LogType.LOCK, "101"));
+        assertTrue(monitor.has(LogType.BROADCAST, "101"));
+    }
+
+    @Test
+    void reservingAnItemThatIsAlreadyReservedIsBlocked() throws Exception {
+        // 102 is already Reserved.
+        MessageEnvelope response = send(connect(), MessageType.MANUAL_RESERVATION,
+                edited(102, ResourceStatus.RESERVED, 3));
+
+        assertEquals(ResponseStatus.CONFLICT, response.getStatus());
+        assertTrue(response.getErrorMessage().contains("102"));
+        assertTrue(monitor.has(LogType.BLOCKED, "102"));
+        assertFalse(monitor.has(LogType.BROADCAST, "102"));
+    }
+
+    /**
+     * Description: three clients reserve item 101 at the same moment (Task2 B.3 race condition).
+     * Expected: one OK and two CONFLICT replies; the monitor shows one LOCK and two BLOCKED lines.
+     */
+    @Test
+    void onlyOneOfThreeSimultaneousReservationsWins() throws Exception {
+        List<EnhancedClient> dispatchers = List.of(connect(), connect(), connect());
+        CountDownLatch start = new CountDownLatch(1);
+        List<CompletableFuture<MessageEnvelope>> replies = new ArrayList<>();
+        int station = 2;
+        for (EnhancedClient dispatcher : dispatchers) {
+            Equipment item = edited(101, ResourceStatus.RESERVED, station++);
+            replies.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                    return send(dispatcher, MessageType.MANUAL_RESERVATION, item);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        start.countDown();
+
+        List<ResponseStatus> statuses = new ArrayList<>();
+        for (CompletableFuture<MessageEnvelope> reply : replies) {
+            statuses.add(reply.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).getStatus());
+        }
+        assertEquals(1, statuses.stream().filter(s -> s == ResponseStatus.OK).count());
+        assertEquals(2, statuses.stream().filter(s -> s == ResponseStatus.CONFLICT).count());
+        assertEquals(1, linesOf(LogType.LOCK, "101"));
+        assertEquals(2, linesOf(LogType.BLOCKED, "101"));
+    }
+
+    @Test
+    void reservationWithoutEquipmentPayloadIsABadRequest() throws Exception {
+        MessageEnvelope response = send(connect(), MessageType.MANUAL_RESERVATION, "101");
+
+        assertEquals(ResponseStatus.BAD_REQUEST, response.getStatus());
+        assertTrue(dao.updates.isEmpty());
+    }
+
+    private long linesOf(LogType type, String text) {
+        return monitor.lines.stream().filter(l -> l.type() == type && l.text().contains(text)).count();
     }
 
     @Test
