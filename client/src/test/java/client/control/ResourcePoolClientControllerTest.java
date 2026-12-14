@@ -3,6 +3,9 @@ package client.control;
 import common.entity.resource.Equipment;
 import common.entity.resource.EquipmentType;
 import common.entity.resource.ResourceStatus;
+import common.entity.resource.Station;
+import common.protocol.MessageType;
+import ocsfplus.protocol.MessageEnvelope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -121,6 +124,21 @@ class ResourcePoolClientControllerTest {
         assertEquals(before.subList(0, 4), latest().subList(0, 4));
         assertEquals(row(105, "Generator", "Available", 4, 630), latest().get(4));
         assertEquals(1, server.requests().size());
+    }
+
+    /**
+     * Description: a push that overtakes the first load reply is not overwritten by older data.
+     * Input: a push that makes item 105 Available at station 4, then loadPool() answered with
+     *        105 still Reserved at station 2.
+     * Expected: 5 rows, and row 105 shows Available at station 4.
+     */
+    @Test
+    void aPushBeforeTheFirstLoadReplyIsKept() {
+        controller.handleResponse(MessageEnvelope.push(MessageType.RESOURCE_UPDATED, new Equipment(105,
+                EquipmentType.GENERATOR, ResourceStatus.AVAILABLE, new Station(4), 630, FakeServerClient.SEEDED)));
+        controller.loadPool();
+        assertEquals(5, latest().size());
+        assertEquals(row(105, "Generator", "Available", 4, 630), latest().get(4));
     }
 
     /**

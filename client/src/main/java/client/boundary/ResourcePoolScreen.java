@@ -20,8 +20,8 @@ import java.util.List;
  * Resource pool screen (class_ecb): controller of ResourcePoolScreen.fxml. The layout is in
  * the FXML (edit it in Scene Builder); this class fills it and handles its events.
  * The equipment table, and under it the form for the selected item: choose a status and a
- * station, then Update saves both (Task2 B.3). Success and conflict messages are not shown
- * yet (CS-25).
+ * station, then Update saves both (Task2 B.3). A refused update, such as a reservation
+ * conflict, shows the server's reason. The success message and conflict alert are CS-25.
  */
 public class ResourcePoolScreen implements ClientListener {
 

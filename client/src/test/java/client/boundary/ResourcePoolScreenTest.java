@@ -261,6 +261,32 @@ class ResourcePoolScreenTest {
         assertEquals("2", callFx(stationField::getText));
     }
 
+    /**
+     * Description: the race of Task2 B.4. The client that loses keeps seeing why, also after the
+     *              winner's update arrives.
+     * Input: select row 101, choose "Reserved", type station "3"; another client reserves 101 for
+     *        station 2; press Update; then the winner's push arrives.
+     * Expected: the conflict reason is visible, and row 101 and the form show Reserved at station 2.
+     */
+    @Test
+    void theLoserOfARaceSeesTheConflictAndTheWinnersRow() throws Exception {
+        select(0);
+        callFx(() -> {
+            statusBox.setValue("Reserved");
+            stationField.setText("3");
+            Runnable winnersPush = server.reservedElsewhere(101, 2);
+            updateButton.fire();
+            winnersPush.run();
+            return null;
+        });
+        assertTrue(callFx(errorLabel::isVisible));
+        assertEquals("Equipment 101 cannot be reserved: it is no longer available.",
+                callFx(errorLabel::getText));
+        assertEquals(List.of("101", "Ambulance", "Reserved", "2", "420", SEEDED), cells(0));
+        assertEquals("Reserved", callFx(statusBox::getValue));
+        assertEquals("2", callFx(stationField::getText));
+    }
+
     private List<String> cells(int row) throws Exception {
         return callFx(() -> table.getColumns().stream().map(c -> String.valueOf(c.getCellData(row))).toList());
     }

@@ -26,12 +26,13 @@
                 <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
             </columnResizePolicy>
             <columns>
-                <TableColumn fx:id="idColumn" text="ID"/>
-                <TableColumn fx:id="typeColumn" text="Type"/>
-                <TableColumn fx:id="statusColumn" text="Status"/>
-                <TableColumn fx:id="stationColumn" text="Station"/>
-                <TableColumn fx:id="hoursColumn" text="Engine hours"/>
-                <TableColumn fx:id="updatedColumn" text="Last status update"/>
+                <!-- Widths fit DecontaminationTent and a full date; the last column takes the rest. -->
+                <TableColumn fx:id="idColumn" text="ID" minWidth="50" prefWidth="60"/>
+                <TableColumn fx:id="typeColumn" text="Type" minWidth="175" prefWidth="180"/>
+                <TableColumn fx:id="statusColumn" text="Status" minWidth="110" prefWidth="130"/>
+                <TableColumn fx:id="stationColumn" text="Station" minWidth="80" prefWidth="80"/>
+                <TableColumn fx:id="hoursColumn" text="Engine hours" minWidth="110" prefWidth="120"/>
+                <TableColumn fx:id="updatedColumn" text="Last status update" minWidth="160" prefWidth="170"/>
             </columns>
         </TableView>
     </center>

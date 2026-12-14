@@ -64,6 +64,16 @@ public class FakeServerClient extends CrisisSyncClient {
         push(store(id, old.getType(), ResourceStatus.AVAILABLE, station, old.getEngineHours()));
     }
 
+    /**
+     * As if another client reserved this item and its push has not arrived yet.
+     * The returned Runnable delivers the push.
+     */
+    public Runnable reservedElsewhere(int id, int station) {
+        Equipment old = stored.get(id);
+        Equipment reserved = store(id, old.getType(), ResourceStatus.RESERVED, station, old.getEngineHours());
+        return () -> push(reserved);
+    }
+
     @Override
     public CompletableFuture<MessageEnvelope> sendRequest(Enum<?> action, Serializable payload) {
         requests.add(new Request(action.name(), payload));
@@ -79,6 +89,12 @@ public class FakeServerClient extends CrisisSyncClient {
                     MessageEnvelope.ok(request, new ArrayList<>(stored.values())));
         }
         Equipment edited = (Equipment) payload;
+        // The server's rule: only an Available item can be reserved.
+        if (edited.getStatus() == ResourceStatus.RESERVED
+                && stored.get(edited.getResourceId()).getStatus() != ResourceStatus.AVAILABLE) {
+            return CompletableFuture.completedFuture(MessageEnvelope.conflict(request, "Equipment "
+                    + edited.getResourceId() + " cannot be reserved: it is no longer available."));
+        }
         push(store(edited.getResourceId(), edited.getType(), edited.getStatus(),
                 edited.getStation().getStationId(), edited.getEngineHours()));
         return CompletableFuture.completedFuture(MessageEnvelope.ok(request, null));

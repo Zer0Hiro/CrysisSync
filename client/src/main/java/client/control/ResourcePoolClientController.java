@@ -63,7 +63,10 @@ public class ResourcePoolClientController extends ClientController {
         if (!response.isOk()) {
             notifyError(response.getErrorMessage());
         } else if (response.isAction(MessageType.LOAD_RESOURCES)) {
-            ((List<?>) response.getPayload()).forEach(item -> store((Equipment) item));
+            // The server answers clients in parallel, so a push can overtake this reply.
+            // A row already pushed is the newer one and stays.
+            ((List<?>) response.getPayload()).forEach(item ->
+                    pool.putIfAbsent(((Equipment) item).getResourceId(), (Equipment) item));
             notifyResponse(rows());
         } else if (response.isAction(MessageType.RESOURCE_UPDATED)) {
             store((Equipment) response.getPayload());
