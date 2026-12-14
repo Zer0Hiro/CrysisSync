@@ -3,6 +3,7 @@ package server.boundary;
 import atlantafx.base.theme.Styles;
 import common.FxThread;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
@@ -15,6 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.text.Text;
 import server.control.support.LogType;
 import server.control.support.ServerMonitorListener;
 import server.control.support.ServerMonitorListener.ClientStatus;
@@ -67,6 +69,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
         typeCol.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().type()));
         typeCol.setCellFactory(col -> new TypeCell());
         messageCol.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().text()));
+        messageCol.setCellFactory(col -> new WrappingCell());
 
         refreshConnectedCount();
     }
@@ -201,6 +204,35 @@ public class ServerMonitorScreen implements ServerMonitorListener {
             tag.setText(type.name());
             tag.getStyleClass().add(styleOf(type));
             setGraphic(tag);
+        }
+    }
+
+    /**
+     * Log message column: long messages wrap onto more lines and the row grows
+     * to fit. The wrap width follows the column, so the text re-wraps whenever
+     * the window is resized. Font and colour come from the cell (the theme),
+     * so selected rows still look right.
+     */
+    private static final class WrappingCell extends TableCell<LogEntry, String> {
+        private final Text text = new Text();
+
+        WrappingCell() {
+            text.fontProperty().bind(fontProperty());
+            text.fillProperty().bind(textFillProperty());
+            text.wrappingWidthProperty().bind(Bindings.createDoubleBinding(
+                    () -> getWidth() - snappedLeftInset() - snappedRightInset(),
+                    widthProperty(), paddingProperty()));
+        }
+
+        @Override
+        protected void updateItem(String value, boolean empty) {
+            super.updateItem(value, empty);
+            if (empty || value == null) {
+                setGraphic(null);
+                return;
+            }
+            text.setText(value);
+            setGraphic(text);
         }
     }
 
