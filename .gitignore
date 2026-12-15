@@ -35,5 +35,8 @@ Thumbs.db
 # Temporary Visual Paradigm XML layout export
 tmp_vp_xml/
 
+# Temporary VPP backup files:
+*.backup.vpp
+
 # Server MySQL credentials (copy server/db.properties.example)
 db.properties
