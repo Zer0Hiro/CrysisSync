@@ -61,7 +61,6 @@ package "External Libraries" as ext {
 client.boundary ..> client.control : <<import>>
 client.control ..> common.protocol : <<access>>
 client.control ..> common.entity : <<access>>
-common.protocol ..> common.entity : <<import>>
 
 ' ----- Inside common.entity -----
 common.entity.user ..> common.entity.event : <<import>>
@@ -71,6 +70,7 @@ common.entity.event ..> common.entity.resource : <<import>>
 server.boundary ..> server.control.report : <<import>>
 server.boundary ..> server.control.event : <<import>>
 server.boundary ..> server.control.support : <<import>>
+server.boundary ..> server.control : <<import>>
 
 ' ----- Inside server.control -----
 server.control.event ..> server.control.resource : <<access>>
