@@ -56,7 +56,7 @@ Development tasks for the construction phase up to the final submission, derived
 
 ## Sprint Backlog
 
-Hours are the time recorded in the commits of each issue's PRs. Tasks without commits of their own (CS-13, CS-26, CS-27) and Or's tasks keep the planning estimate. Status is the state at the end of the sprint: **Done** or **Carried over**. Parent issues that only group sub-issues (CS-57 class diagram, CS-72 documentation, CS-73 client–server integration) are not listed separately, so hours are not counted twice.
+Hours are estimates made at sprint planning. Status is the state at the end of the sprint: **Done** or **Carried over**. Parent issues that only group sub-issues are not listed separately, so hours are not counted twice.
 
 ### Sprint 1 (20.11 – 28.11)
 
