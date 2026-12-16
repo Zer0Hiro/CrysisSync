@@ -2,16 +2,15 @@
 
 **Group 11**
 
-| Member | Role                                                                  |
-|--------|-----------------------------------------------------------------------|
-| Tomer  | Team Lead, Product Owner, OCSF communication owner                    |
-| Dima   | Scrum Master, Backend owner (server logic and concurrency), Git owner |
-| Jacob  | Frontend owner (JavaFX), Submissions and documentation owner          |
-| Itay   | QA and testing owner, Frontend developer                              |
-| Or     | Database owner (MySQL and DAO), Backend developer                     |
+| Member        | Email                          | Role                                                                  |
+| ------------- | ------------------------------ | --------------------------------------------------------------------- |
+| Tomer Pine    | Tomer.Pine@e.braude.ac.il      | Team Lead, Product Owner, OCSF communication owner                    |
+| Dima Chybisov | Dmitry.Chybisov@e.braude.ac.il | Scrum Master, Backend owner (server logic and concurrency), Git owner |
+| Jacob Fumm    | Yaakov.Fumm@e.braude.ac.il     | Frontend owner (JavaFX), Submissions and documentation owner          |
+| Itay Rosen    | Itay.Rosen@e.braude.ac.il      | QA and testing owner, Frontend developer                              |
+| Or Atias      | Or.Atias@e.braude.ac.il        | Database owner (MySQL and DAO), Backend developer                     |
 
-Backlog and sprints are managed in Linear (team `CS`). Issue IDs below (`CS-N`) are the Linear issue keys; branch names
-and PRs carry the same key.
+Backlog and sprints are managed in Linear (team `CS`). Issue IDs below (`CS-N`) are the Linear issue keys; branch names and PRs carry the same key.
 
 ## Roles and areas of responsibility
 
@@ -29,14 +28,11 @@ Members may help outside their area; the final decision in an area stays with it
 
 ## Sprint Backlog
 
-Hours are estimates made at sprint planning. Status is the state at the end of the sprint: **Done** or **Carried over**.
-Parent issues that only group sub-issues (CS-57 class diagram, CS-72 documentation, CS-73 client–server integration) are
-not listed separately, so hours are not counted twice.
+Hours are estimates made at sprint planning. Status is the state at the end of the sprint: **Done** or **Carried over**. Parent issues that only group sub-issues (CS-57 class diagram, CS-72 documentation, CS-73 client–server integration) are not listed separately, so hours are not counted twice.
 
 ### Sprint 1 (20.11 – 28.11)
 
-**Sprint Goal:** set up the team's tooling and define the ECB architecture, and model the first business process as an
-Activity diagram.
+**Sprint Goal:** set up the team's tooling and define the ECB architecture, and model the first business process as an Activity diagram.
 
 | Issue | Task                                                          | Est. hours | Owner | Status |
 | ----- | ------------------------------------------------------------- | ---------- | ----- | ------ |
@@ -48,8 +44,7 @@ Activity diagram.
 
 ### Sprint 2 (29.11 – 5.12)
 
-**Sprint Goal:** complete the ECB Class diagram with a design pattern, plus the Package diagram and the second Activity
-diagram.
+**Sprint Goal:** complete the ECB Class diagram with a design pattern, plus the Package diagram and the second Activity diagram.
 
 | Issue | Task                                                                   | Est. hours | Owner | Status |
 | ----- | ---------------------------------------------------------------------- | ---------- | ----- | ------ |
@@ -63,8 +58,7 @@ diagram.
 
 ### Sprint 3 (6.12 – 12.12)
 
-**Sprint Goal:** finish the Sequence diagrams and merge all diagrams into the VPP, set up MySQL and the Java project,
-and refactor to OCSF+ as the base of the server.
+**Sprint Goal:** finish the Sequence diagrams and merge all diagrams into the VPP, set up MySQL and the Java project, and refactor to OCSF+ as the base of the server.
 
 | Issue | Task                                                              | Est. hours | Owner | Status |
 | ----- | ----------------------------------------------------------------- | ---------- | ----- | ------ |
@@ -82,11 +76,10 @@ and refactor to OCSF+ as the base of the server.
 
 ### Sprint 4 (13.12 – 17.12)
 
-**Sprint Goal:** a working 4-station prototype (1 server + 3 clients) with live broadcast and race-condition locking in
-MySQL, the final documentation, and the Assignment 2 submission.
+**Sprint Goal:** a working 4-station prototype (1 server + 3 clients) with live broadcast and race-condition locking in MySQL, the final documentation, and the Assignment 2 submission.
 
 | Issue | Task                                                                      | Est. hours | Owner | Status |
-|-------|---------------------------------------------------------------------------|------------|-------|--------|
+| ----- | ------------------------------------------------------------------------- | ---------- | ----- | ------ |
 | CS-20 | Concurrency control: pessimistic locking (`SELECT … FOR UPDATE`)          | 6          | Tomer | Done   |
 | CS-21 | OCSF server: reserve request and locking (race condition)                 | 8          | Dima  | Done   |
 | CS-22 | Server monitor UI: connected clients and concurrency log                  | 6          | Jacob | Done   |
@@ -109,7 +102,7 @@ CS-23 (client login screen) and CS-24 (client equipment table) are covered by th
 ## Workload per member (estimated hours)
 
 | Member | Sprint 1 | Sprint 2 | Sprint 3 | Sprint 4 | Total |
-|--------|----------|----------|----------|----------|-------|
+| ------ | -------- | -------- | -------- | -------- | ----- |
 | Tomer  | 6        | 8        | 12       | 14       | 40    |
 | Dima   | 12       | 15       | 0        | 13       | 40    |
 | Jacob  | 0        | 9        | 12       | 14       | 35    |
