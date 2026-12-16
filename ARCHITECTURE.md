@@ -143,14 +143,14 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   `user`, `event`, `resource` and `report`, and `server.control` into
   `admin`, `event`, `resource`, `report` and `support`.
 - Server controllers are linked to the entities they manage.
-- `AdminController` reads event history read-only through the DAOs
-  (`EventDAO`, `TaskDAO`, `ResourceDAO`), so `admin` does not depend on
+- `AdminController` reads event history read-only through the DAOs (`EventDAO`, `TaskDAO`, `ResourceDAO`), so `admin`
+  does not depend on
   `event` (no package cycle).
 - The data access classes (`DBConnector` and the DAOs) are `<<control>>`. They
   belong to the server only, are linked to the controllers that use them and
   to `DBConnector`, and the entities they map appear in their method signatures.
-- An operation that can fail returns its result to the requesting client only
-  (`ReservationResult` or `boolean`); the server broadcasts updates to all
+- An operation that can fail returns its result to the requesting client only (`ReservationResult` or `boolean`); the
+  server broadcasts updates to all
   clients only after a successful change.
 - `TaskManagementController` owns the task state. `ResourceAllocationController`
   owns the resources: it reserves and releases them through `ResourceDAO`.
@@ -172,8 +172,7 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
   the `ClientBroadcaster` interface in `support`, which `CrisisSyncServer`
   implements; so `support` never depends on `CrisisSyncServer` (no cycle).
   Admin-only alerts (`REPORT_FAILED`) use `ClientBroadcaster.sendToRole`, which
-  sends only to connections whose session user is a System Administrator
-  (REQ-30, TEST-06).
+  sends only to connections whose session user is a System Administrator (REQ-30, TEST-06).
   OCSF+ (package `ocsfplus`, in the `ocsf` module) is the course layer on top
   of OCSF: `EnhancedServer` extends `AbstractServer`, `EnhancedClient` extends
   `AbstractClient`, and both exchange `MessageEnvelope` objects.
@@ -210,8 +209,7 @@ resource package manually.
    `TaskManagementController.requestReservation`. The returned `MessageEnvelope`
    is sent back to the requesting client.
 4. `TaskManagementController` delegates to `ResourceAllocationController`,
-   which reserves the package through `ResourceDAO` in one transaction
-   (see section 5).
+   which reserves the package through `ResourceDAO` in one transaction (see section 5).
 5. The `ReservationResult` goes back only to the requesting
    `ConnectionToClient`. `CrisisSyncClient` hands it to
    `ReservationClientController`, which updates the screen through
@@ -224,10 +222,10 @@ resource package manually.
 Every JavaFX screen, on the client and on the server, is made of two files
 with the same name:
 
-| File                                              | Holds                                    | Edited with  |
-|---------------------------------------------------|------------------------------------------|--------------|
-| `src/main/resources/<package>/<Name>Screen.fxml`  | The layout: controls, sizes, style classes | Scene Builder |
-| `src/main/java/<package>/<Name>Screen.java`       | The FXML controller: `@FXML` fields, `initialize()`, event handlers, cell factories | IntelliJ |
+| File                                             | Holds                                                                               | Edited with   |
+|--------------------------------------------------|-------------------------------------------------------------------------------------|---------------|
+| `src/main/resources/<package>/<Name>Screen.fxml` | The layout: controls, sizes, style classes                                          | Scene Builder |
+| `src/main/java/<package>/<Name>Screen.java`      | The FXML controller: `@FXML` fields, `initialize()`, event handlers, cell factories | IntelliJ      |
 
 Example: `server/src/main/resources/server/boundary/ServerMonitorScreen.fxml`
 and `server/src/main/java/server/boundary/ServerMonitorScreen.java`.
@@ -237,8 +235,8 @@ and `server/src/main/java/server/boundary/ServerMonitorScreen.java`.
   `ServerMonitorScreen`). A JavaFX "controller" is UI code, so it stays in
   `client.boundary` / `server.boundary`; it is not a `<<control>>` class.
 - The app loads a screen with `FXMLLoader` and gets the controller with
-  `loader.getController()`; the controller implements the listener interface
-  (`ClientListener` / `ServerMonitorListener`) that the control side calls.
+  `loader.getController()`; the controller implements the listener interface (`ClientListener` /
+  `ServerMonitorListener`) that the control side calls.
 - No layout code in Java: controls, sizes and spacing go in the FXML. Java
   only fills the controls with data and handles events.
 - Styling is AtlantaFX: `ClientApp` / `ServerApp` set the theme (PrimerLight),
@@ -254,48 +252,58 @@ and `server/src/main/java/server/boundary/ServerMonitorScreen.java`.
 
 #### Activity Diagram 1: Reserve Resource Package
 
-[![Reserve Resource Package](activity/activity_resource_booking.png)](activity/activity_resource_booking.png)
+[![Reserve Resource Package](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/activity/activity_resource_booking.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_resource_booking.png)
 
-*Source: [`activity_resource_booking.puml`](activity/activity_resource_booking.puml); model: `G11_Assignment2.vpp`.*
+*Source: [
+`activity_resource_booking.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_resource_booking.puml);
+model: `G11_Assignment2.vpp`.*
 
 #### Activity Diagram 2: SLA Report
 
-[![SLA Report](activity/activity_sla_report.png)](activity/activity_sla_report.png)
+[![SLA Report](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/activity/activity_sla_report.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_sla_report.png)
 
-*Source: [`activity_sla_report.puml`](activity/activity_sla_report.puml); model: `G11_Assignment2.vpp`.*
+*Source: [
+`activity_sla_report.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_sla_report.puml);
+model: `G11_Assignment2.vpp`.*
 
 ### 3.2 ECB Class Diagram
 
-[![ECB Class Diagram](class/class_ecb.png)](class/class_ecb.png)
+[![ECB Class Diagram](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/class/class_ecb.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/class/class_ecb.png)
 
 *The diagram is large: click it to open it at full size.
-Source: [`class_ecb.puml`](class/class_ecb.puml); model: `G11_Assignment2.vpp`.*
+Source: [`class_ecb.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/class/class_ecb.puml); model:
+`G11_Assignment2.vpp`.*
 
 ### 3.3 Sequence Diagrams
 
 #### Sequence Diagram 1: Reserve Resource Package
 
-[![Reserve Resource Package](sequence/sequence_reserve.png)](sequence/sequence_reserve.png)
+[![Reserve Resource Package](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/sequence/sequence_reserve.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.png)
 
 *The diagram is large: click it to open it at full size.
-Source: [`sequence_reserve.puml`](sequence/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
+Source: [
+`sequence_reserve.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.puml); model:
+`G11_Assignment2.vpp`.*
 
 #### Sequence Diagram 2: Produce & View SLA Reports
 
-[![SLA Report Sequence Diagram](sequence/sequence_sla_report.png)](sequence/sequence_sla_report.png)
+[![SLA Report Sequence Diagram](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/sequence/sequence_sla_report.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_sla_report.png)
 
 *Three flows in one `alt`: automatic month-end generation (with the DB / server
 failure, alert and retry loop), on-demand generation for a chosen past month, and
 viewing stored reports for different months. Click to open at full size.
-Source: [`sequence_sla_report.puml`](sequence/sequence_sla_report.puml); model: `G11_Assignment2.vpp`.*
+Source: [
+`sequence_sla_report.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_sla_report.puml);
+model: `G11_Assignment2.vpp`.*
 
 ### 3.4 Package Diagram
 
-[![Package Diagram](package/package.png)](package/package.png)
+[![Package Diagram](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/package/package.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/package/package.png)
 
 *`ocsfplus` (OCSF+) depends only on `ocsf`; `client.control` and `server.control` use `ocsfplus`.
 `server.control` also uses `ocsf` directly for `ConnectionToClient` in handler signatures.
-Source: [`package.puml`](package/package.puml); model: `G11_Assignment2.vpp`.*
+Source: [`package.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/package/package.puml); model:
+`G11_Assignment2.vpp`.*
 
 ## 4. Design Pattern
 
@@ -303,8 +311,7 @@ Source: [`package.puml`](package/package.puml); model: `G11_Assignment2.vpp`.*
 
 - **Where:** `ResourceAllocationController` (context) holds an
   `AllocationStrategy` (abstract strategy). `ProximityAllocationStrategy` is
-  the concrete strategy. It picks the nearest available equipment and crew
-  (`selectEquipment`, `selectCrew`).
+  the concrete strategy. It picks the nearest available equipment and crew (`selectEquipment`, `selectCrew`).
 - **Requirement:** REQ-05. The system selects each resource by the allocation
   criterion the dispatcher chooses. The project story says new criteria will
   be added later. A new criterion is one new `AllocationStrategy` subclass,
@@ -313,13 +320,13 @@ Source: [`package.puml`](package/package.puml); model: `G11_Assignment2.vpp`.*
 
 Other patterns in the model, each with its own note in the diagram:
 
-| Pattern  | Classes                                                              | Why                                                                    |
-|----------|----------------------------------------------------------------------|------------------------------------------------------------------------|
-| Strategy | `ReportController`, `ReportGenerator`, `SLAReportGenerator`, `UtilizationReportGenerator` | A new report type is one subclass plus one `ReportType` value. |
-| Adapter  | `SettlementService`, `MockSettlementAdapter`                         | Simulates the national clearing and settlement system, including a rejected payment. |
-| Observer | `ClientListener` and the client screens                              | Live updates to the status screens (REQ-17) with no control-to-boundary dependency. |
-| Observer | `ServerMonitorListener`, `ServerMonitorScreen`                       | The server screen shows connected clients without the server depending on it. |
-| Observer | `ClientBroadcaster`, `CrisisSyncServer`                              | `NotificationController` pushes to the subscribed clients (all clients, or one role with `sendToRole`) without depending on the OCSF server. |
+| Pattern  | Classes                                                                                   | Why                                                                                                                                          |
+|----------|-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| Strategy | `ReportController`, `ReportGenerator`, `SLAReportGenerator`, `UtilizationReportGenerator` | A new report type is one subclass plus one `ReportType` value.                                                                               |
+| Adapter  | `SettlementService`, `MockSettlementAdapter`                                              | Simulates the national clearing and settlement system, including a rejected payment.                                                         |
+| Observer | `ClientListener` and the client screens                                                   | Live updates to the status screens (REQ-17) with no control-to-boundary dependency.                                                          |
+| Observer | `ServerMonitorListener`, `ServerMonitorScreen`                                            | The server screen shows connected clients without the server depending on it.                                                                |
+| Observer | `ClientBroadcaster`, `CrisisSyncServer`                                                   | `NotificationController` pushes to the subscribed clients (all clients, or one role with `sendToRole`) without depending on the OCSF server. |
 
 ## 5. Race Condition Prevention
 
