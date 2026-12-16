@@ -126,6 +126,7 @@ Hours are estimates made at sprint planning. Status is the state at the end of t
 | CS-76 | Add showSuccess / showConflict to ClientListener in the .vpp and class_ecb.png | 3          | Tomer | Done   |
 | CS-28 | SPRINT_BACKLOG.md: final sprint goals, hours, owners and status                | 3          | Dima  | Done   |
 | CS-31 | Update .gitignore to the course list                                           | 1          | Dima  | Done   |
+| —     | Switch to optimistic locking only (`UPDATE … WHERE version = ?`)               | —          | Jacob | Done   |
 
 CS-23 (client login screen) and CS-24 (client equipment table) are covered by their sub-issues CS-66 – CS-69.
 
