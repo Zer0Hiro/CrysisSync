@@ -14,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public abstract class ClientController {
 
+    // Copy-on-write: notify* walks this list on the network thread while screens may still
+    // register on the JavaFX thread.
     private final List<ClientListener> listeners = new CopyOnWriteArrayList<>();
     private final CrisisSyncClient client;
 
