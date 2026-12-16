@@ -29,8 +29,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 
 | Class                                       | Stereotype  |
 |---------------------------------------------|-------------|
+| **Client entry point (client)**             |             |
+| ClientApp                                   | none (entry point, outside ECB) |
 | **Client (client.boundary)**                |             |
-| ClientApp                                   | boundary    |
 | LoginScreen                                 | boundary    |
 | EventStatusScreen                           | boundary    |
 | EventEditorScreen                           | boundary    |
@@ -77,8 +78,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 | Report                                      | entity      |
 | **Common (common.protocol)**                |             |
 | MessageType                                 | enumeration |
+| **Server entry point (server)**             |             |
+| ServerApp                                   | none (entry point, outside ECB) |
 | **Server (server.boundary)**                |             |
-| ServerApp                                   | boundary    |
 | ServerMonitorScreen                         | boundary    |
 | MonthlyReportScheduler                      | boundary    |
 | MockSettlementAdapter                       | boundary    |
@@ -185,7 +187,9 @@ The design follows the Entity-Control-Boundary (ECB) pattern:
 - `ClientApp` and `ServerApp` extend the JavaFX `Application` class and are the
   entry points of the two programs: `ClientApp` opens `LoginScreen`, and
   `ServerApp` starts `CrisisSyncServer` and opens `ServerMonitorScreen`. They
-  hold no business logic. Only `Application` is drawn from JavaFX (grey, no
+  hold no business logic. They sit in the `client` / `server` root packages,
+  outside the ECB layers, and have no ECB stereotype, so the boundary
+  packages depend only on control. Only `Application` is drawn from JavaFX (grey, no
   stereotype, like OCSF); widgets and loaders depend on the implementation.
   Every screen is an FXML layout with a controller class (see section 2.5).
 - `ServerApp` is the composition root of the server: it reads `db.properties`
@@ -206,8 +210,10 @@ resource package manually.
 3. `EnhancedServer.handleMessageFromClient` (final) passes it to
    `CrisisSyncServer.handle`, the registered `RequestHandler`; `authorize()` checks
    the session user's role, and `route()` passes it to
-   `TaskManagementController.requestReservation`. The returned `MessageEnvelope`
-   is sent back to the requesting client.
+   `TaskManagementController.requestReservation`. The server builds the reply with
+   a `MessageEnvelope` factory (`ok`, `conflict`, ...) and `ClientSessionManager.sendToClient`
+   sends it to the requesting client. (The prototype has no login yet, so its
+   `handle()` routes without `authorize()`.)
 4. `TaskManagementController` delegates to `ResourceAllocationController`,
    which reserves the package through `ResourceDAO` in one transaction (see section 5).
 5. The `ReservationResult` goes back only to the requesting
@@ -215,7 +221,9 @@ resource package manually.
    `ReservationClientController`, which updates the screen through
    `ClientListener`.
 6. On success, `NotificationController` broadcasts `TASK_UPDATED` and
-   `RESOURCE_UPDATED` to all clients through `ClientBroadcaster` (REQ-17).
+   `RESOURCE_UPDATED` to all clients through `ClientBroadcaster`, which
+   `CrisisSyncServer` implements with the OCSF+ `ClientSessionManager.broadcast`
+   (in place of OCSF `sendToAllClients`) (REQ-17).
 
 ### 2.5 Screens (FXML)
 
@@ -254,25 +262,20 @@ and `server/src/main/java/server/boundary/ServerMonitorScreen.java`.
 
 [![Reserve Resource Package](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/activity/activity_resource_booking.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_resource_booking.png)
 
-*Source: [
-`activity_resource_booking.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_resource_booking.puml);
-model: `G11_Assignment2.vpp`.*
+*Source: [`activity_resource_booking.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_resource_booking.puml); model: `G11_Assignment2.vpp`.*
 
 #### Activity Diagram 2: SLA Report
 
 [![SLA Report](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/activity/activity_sla_report.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_sla_report.png)
 
-*Source: [
-`activity_sla_report.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_sla_report.puml);
-model: `G11_Assignment2.vpp`.*
+*Source: [`activity_sla_report.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/activity/activity_sla_report.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.2 ECB Class Diagram
 
 [![ECB Class Diagram](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/class/class_ecb.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/class/class_ecb.png)
 
 *The diagram is large: click it to open it at full size.
-Source: [`class_ecb.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/class/class_ecb.puml); model:
-`G11_Assignment2.vpp`.*
+Source: [`class_ecb.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/class/class_ecb.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.3 Sequence Diagrams
 
@@ -280,10 +283,11 @@ Source: [`class_ecb.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/do
 
 [![Reserve Resource Package](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/sequence/sequence_reserve.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.png)
 
-*The diagram is large: click it to open it at full size.
-Source: [
-`sequence_reserve.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.puml); model:
-`G11_Assignment2.vpp`.*
+*Four flows in one `alt`: (a) reservation and live broadcast to every client,
+(b) the race condition, drawn in `par`: one dispatcher wins the row lock and
+commits, the other waits, gets `rollback()` and a conflict, (c) task cancellation,
+(d) completion and release. The diagram is large: click it to open it at full size.
+Source: [`sequence_reserve.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
 
 #### Sequence Diagram 2: Produce & View SLA Reports
 
@@ -292,9 +296,7 @@ Source: [
 *Three flows in one `alt`: automatic month-end generation (with the DB / server
 failure, alert and retry loop), on-demand generation for a chosen past month, and
 viewing stored reports for different months. Click to open at full size.
-Source: [
-`sequence_sla_report.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_sla_report.puml);
-model: `G11_Assignment2.vpp`.*
+Source: [`sequence_sla_report.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_sla_report.puml); model: `G11_Assignment2.vpp`.*
 
 ### 3.4 Package Diagram
 
@@ -302,8 +304,10 @@ model: `G11_Assignment2.vpp`.*
 
 *`ocsfplus` (OCSF+) depends only on `ocsf`; `client.control` and `server.control` use `ocsfplus`.
 `server.control` also uses `ocsf` directly for `ConnectionToClient` in handler signatures.
-Source: [`package.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/package/package.puml); model:
-`G11_Assignment2.vpp`.*
+`ClientApp` / `ServerApp` sit in the `client` / `server` root packages, outside the ECB
+layers. `ServerApp` creates the server, controllers and DAO at start-up, which is why only
+the `server` root depends on `server.dao` and `jdbc`; `server.boundary` uses only control.
+Source: [`package.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/package/package.puml); model: `G11_Assignment2.vpp`.*
 
 ## 4. Design Pattern
 
@@ -349,8 +353,7 @@ runs in one JDBC transaction:
    dispatcher gets a `ReservationResult` with `conflictingResourceId`.
 
 A second request for the same resource waits on the row lock until the first
-transaction ends. It then reads the new status and fails cleanly. The entities
-need no version fields.
+transaction ends. It then reads the new status and fails cleanly.
 
 **Automatic allocation:** if a resource chosen by `AllocationStrategy` was
 taken by a concurrent allocation, `ResourceAllocationController.retryWithAlternative`
@@ -367,12 +370,19 @@ the race happens on one Equipment row: several clients set item 101 to
 applies the same approach to that one row, in one JDBC transaction:
 
 1. Turn off auto-commit.
-2. `SELECT status FROM Equipment WHERE equipment_id = ? FOR UPDATE` locks the row.
-3. If the request reserves the item and it is no longer `AVAILABLE`, roll back
-   and return `CONFLICT`. Other updates, such as `OutOfService` back to
-   `Available`, are not refused.
-4. Otherwise `UPDATE` the status, station and `last_status_update = NOW()`, and
-   commit. This releases the lock.
+2. `SELECT status, version FROM Equipment WHERE equipment_id = ? FOR UPDATE` locks the row.
+3. Every update carries the row `version` the client last saw. If the row's
+   version is different, another client changed the item first: roll back and
+   return `CONFLICT`. So no update, reserving or not, overwrites a change the
+   client has not seen, and a client that double-clicks gets no false conflict
+   (the Update button is disabled until the reply).
+4. Only an `Available` item can be reserved: reserving one that is already
+   `Reserved` or `OutOfService` is refused (`REFUSED`, a red error, not a conflict).
+5. Otherwise `UPDATE` the status, station, `last_status_update = NOW()` and
+   `version = version + 1`, and commit. This releases the lock.
+
+Each client keeps, per item, the row with the highest version, so a late push
+or a late load reply never replaces a newer row on the screen.
 
 `ResourcePoolController` logs `LOCK` for the client that won and `BLOCKED` for
 each client that was refused, and broadcasts the item only after a commit.

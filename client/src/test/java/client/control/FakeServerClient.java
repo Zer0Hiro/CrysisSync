@@ -91,15 +91,21 @@ public class FakeServerClient extends CrisisSyncClient {
             return CompletableFuture.completedFuture(MessageEnvelope.error(request, refusal));
         }
         if (request.isAction(MessageType.LOAD_RESOURCES)) {
-            return CompletableFuture.completedFuture(
-                    MessageEnvelope.ok(request, new ArrayList<>(stored.values())));
+            boolean availableOnly = Boolean.TRUE.equals(payload);
+            return CompletableFuture.completedFuture(MessageEnvelope.ok(request, new ArrayList<>(
+                    stored.values().stream().filter(e -> !availableOnly || e.isAvailable()).toList())));
         }
         Equipment edited = (Equipment) payload;
-        // The server's rule: only an Available item can be reserved.
-        if (edited.getStatus() == ResourceStatus.RESERVED
-                && stored.get(edited.getResourceId()).getStatus() != ResourceStatus.AVAILABLE) {
+        Equipment held = stored.get(edited.getResourceId());
+        // The server's rules: an update based on an old version is a conflict, and an
+        // OutOfService item cannot be reserved.
+        if (held.getVersion() != edited.getVersion()) {
             return CompletableFuture.completedFuture(MessageEnvelope.conflict(request, "Equipment "
-                    + edited.getResourceId() + " cannot be reserved: it is no longer available."));
+                    + edited.getResourceId() + " was changed by another client before your update."));
+        }
+        if (edited.getStatus() == ResourceStatus.RESERVED && held.getStatus() == ResourceStatus.OUT_OF_SERVICE) {
+            return CompletableFuture.completedFuture(MessageEnvelope.badRequest(request, "Equipment "
+                    + edited.getResourceId() + " is out of service and cannot be reserved."));
         }
         push(store(edited.getResourceId(), edited.getType(), edited.getStatus(),
                 edited.getStation().getStationId(), edited.getEngineHours()));
@@ -112,7 +118,9 @@ public class FakeServerClient extends CrisisSyncClient {
     }
 
     private Equipment store(int id, EquipmentType type, ResourceStatus status, int station, int hours) {
-        Equipment item = new Equipment(id, type, status, new Station(station), hours, SEEDED);
+        Equipment old = stored.get(id);
+        int version = old == null ? 1 : old.getVersion() + 1;
+        Equipment item = new Equipment(id, type, status, new Station(station), hours, SEEDED, version);
         stored.put(id, item);
         return item;
     }

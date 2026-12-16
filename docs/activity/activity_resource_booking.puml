@@ -5,10 +5,20 @@ title CrisisSync - Process 1: Resource Package Reservation, Task Completion, and
 start
 :Select task on live Event Status Screen\nand initiate resource reservation;
 
-|TaskManagementController|
-:Validate authenticated/authorized Dispatcher session (REQ-19);\nverify task state and TLS 1.3 transport (REQ-20);
+|CrisisSyncServer|
+:Validate authenticated/authorized\nDispatcher session (REQ-19);
+note right : The request arrives over the OCSF connection (REQ-20)
 
-if (Authorized Dispatcher\nAND task is Ready?) then ([no])
+if (Authorized Dispatcher?) then ([no])
+  |Dispatcher|
+  :View refusal message\n(reservation not allowed);
+  stop
+else ([yes])
+endif
+
+|TaskManagementController|
+:Load the task and check its state\nand its prerequisites;
+if (Task is Ready?) then ([no])
   |Dispatcher|
   :View refusal message\n(reservation not allowed);
   stop

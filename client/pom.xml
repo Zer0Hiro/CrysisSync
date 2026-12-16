@@ -16,7 +16,7 @@
     <name>CrisisSync Client</name>
 
     <properties>
-        <main.class>client.boundary.ClientApp</main.class>
+        <main.class>client.ClientApp</main.class>
     </properties>
 
     <dependencies>

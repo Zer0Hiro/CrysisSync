@@ -1,4 +1,4 @@
-package server.boundary;
+package server;
 
 import java.util.Properties;
 

@@ -53,13 +53,13 @@ class ResourcePoolControllerTest {
     void findResourcesAvailableOnlyKeepsAvailableItems() throws SQLException {
         List<Resource> available = controller.findResources(true);
 
-        assertEquals(List.of(101, 104, 105), available.stream().map(Resource::getResourceId).toList());
+        assertEquals(List.of(101, 102, 104), available.stream().map(Resource::getResourceId).toList());
         assertTrue(monitor.has(LogType.SELECT, "3 rows"));
     }
 
     @Test
     void updateEquipmentWritesThroughTheDaoThenLogsAndBroadcasts() throws SQLException {
-        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(103, ResourceStatus.AVAILABLE, 1, "pc-1"));
+        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(103, ResourceStatus.AVAILABLE, 1, 1, "pc-1"));
 
         assertEquals(List.of(new FakeResourceDAO.UpdateCall(103, ResourceStatus.AVAILABLE, 1)), dao.updates);
         assertEquals(List.of(LogType.LOCK, LogType.UPDATE, LogType.BROADCAST), monitor.types());
@@ -77,7 +77,7 @@ class ResourcePoolControllerTest {
 
     @Test
     void updateOfUnknownItemReturnsNotFoundAndSendsNothing() throws SQLException {
-        assertEquals(UpdateResult.NOT_FOUND, controller.updateEquipment(999, ResourceStatus.AVAILABLE, 1, "pc-1"));
+        assertEquals(UpdateResult.NOT_FOUND, controller.updateEquipment(999, ResourceStatus.AVAILABLE, 1, 1, "pc-1"));
 
         assertTrue(broadcaster.sent.isEmpty());
         assertFalse(monitor.types().contains(LogType.UPDATE));
@@ -85,9 +85,13 @@ class ResourcePoolControllerTest {
     }
 
     @Test
-    void reservingAnItemThatIsNoLongerAvailableIsAConflict() throws SQLException {
-        // 102 is already Reserved.
-        assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(102, ResourceStatus.RESERVED, 3, "pc-2"));
+    void updateBasedOnAnOldVersionIsAConflict() throws SQLException {
+        // pc-1 changes 102 first, so pc-2's update, based on version 1, is out of date.
+        controller.updateEquipment(102, ResourceStatus.OUT_OF_SERVICE, 2, 1, "pc-1");
+        monitor.lines.clear();
+        broadcaster.sent.clear();
+
+        assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(102, ResourceStatus.AVAILABLE, 3, 1, "pc-2"));
 
         assertTrue(broadcaster.sent.isEmpty());
         assertEquals(List.of(LogType.BLOCKED), monitor.types());
@@ -97,9 +101,36 @@ class ResourcePoolControllerTest {
     }
 
     @Test
+    void reservingAnAlreadyReservedItemIsRefusedEvenWithTheCurrentVersion() throws SQLException {
+        // 101 is Available: reserve it, then reserve it again with the new version (2).
+        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(101, ResourceStatus.RESERVED, 2, 1, "pc-1"));
+        assertEquals(UpdateResult.REFUSED, controller.updateEquipment(101, ResourceStatus.RESERVED, 3, 2, "pc-2"));
+
+        assertEquals(2, controller.findResources(false).stream()
+                .filter(r -> r.getResourceId() == 101).findFirst().orElseThrow().getStation().getStationId());
+        assertEquals(1, broadcaster.sent.size());
+    }
+
+    @Test
+    void reservingAnOutOfServiceItemIsRefusedNotAConflict() throws SQLException {
+        // 103 is OutOfService.
+        assertEquals(UpdateResult.REFUSED, controller.updateEquipment(103, ResourceStatus.RESERVED, 2, 1, "pc-1"));
+
+        assertTrue(broadcaster.sent.isEmpty());
+        assertEquals(List.of(LogType.INFO), monitor.types());
+    }
+
+    @Test
+    void reservedItemCanBeMadeAvailableAgain() throws SQLException {
+        // 105 is Reserved: releasing it (not reserving it again) goes through.
+        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(105, ResourceStatus.AVAILABLE, 4, 1, "pc-1"));
+        assertEquals(1, broadcaster.sent.size());
+    }
+
+    @Test
     void onlyTheFirstOfTwoReservationsOfTheSameItemWins() throws SQLException {
-        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(101, ResourceStatus.RESERVED, 2, "pc-1"));
-        assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(101, ResourceStatus.RESERVED, 3, "pc-2"));
+        assertEquals(UpdateResult.UPDATED, controller.updateEquipment(101, ResourceStatus.RESERVED, 2, 1, "pc-1"));
+        assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(101, ResourceStatus.RESERVED, 3, 1, "pc-2"));
 
         assertEquals(1, broadcaster.sent.size());
         assertTrue(monitor.has(LogType.LOCK, "pc-1 won the lock"));
@@ -112,7 +143,7 @@ class ResourcePoolControllerTest {
         dao.failWith = failure;
 
         assertSame(failure, assertThrows(SQLException.class,
-                () -> controller.updateEquipment(101, ResourceStatus.RESERVED, 2, "pc-1")));
+                () -> controller.updateEquipment(101, ResourceStatus.RESERVED, 2, 1, "pc-1")));
         assertSame(failure, assertThrows(SQLException.class, () -> controller.findResources(false)));
         assertTrue(broadcaster.sent.isEmpty());
         assertTrue(monitor.lines.isEmpty());

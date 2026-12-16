@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.stream.Stream;
 
@@ -35,6 +36,7 @@ public class ResourcePoolClientController extends ClientController {
         subscribe(MessageType.RESOURCE_UPDATED);
     }
 
+    /** Loads the whole pool (Task2 READ step). */
     public void loadPool() {
         // false: the whole pool, not only the available items.
         sendRequest(MessageType.LOAD_RESOURCES, Boolean.FALSE);
@@ -51,17 +53,27 @@ public class ResourcePoolClientController extends ClientController {
      * One save for status and station (Task2 B.3). The status is one of statusChoices(), as text,
      * so the screen never touches the entity enum. The server sets the update time, and the table
      * changes when its push arrives. A saved update is confirmed with a success message.
+     * The update carries the row version this client holds, so the server refuses it if another
+     * client changed the item in the meantime.
+     *
+     * @return completes when the server has answered (or the request failed), so the screen
+     *         can block a second Update until then
      */
-    public void updateEquipmentStatus(int equipmentId, String status, int stationId) {
+    public CompletableFuture<Void> updateEquipmentStatus(int equipmentId, String status, int stationId) {
         Equipment current = pool.get(equipmentId);
-        sendRequest(MessageType.UPDATE_EQUIPMENT_STATUS, new Equipment(equipmentId, current.getType(),
+        if (current == null) {
+            notifyError("Equipment " + equipmentId + " is not loaded.");
+            return CompletableFuture.completedFuture(null);
+        }
+        return sendRequest(MessageType.UPDATE_EQUIPMENT_STATUS, new Equipment(equipmentId, current.getType(),
                 statusOf(status), new Station(stationId), current.getEngineHours(),
-                current.getLastStatusUpdate()))
-                .thenAccept(reply -> {
-                    if (reply.isOk()) {
+                current.getLastStatusUpdate(), current.getVersion()))
+                .handle((reply, failure) -> {
+                    if (failure == null && reply.isOk()) {
                         notifySuccess("Equipment " + equipmentId + " updated: " + status
                                 + " at station " + stationId + ".");
                     }
+                    return null;
                 });
     }
 
@@ -73,10 +85,9 @@ public class ResourcePoolClientController extends ClientController {
         } else if (!response.isOk()) {
             notifyError(response.getErrorMessage());
         } else if (response.isAction(MessageType.LOAD_RESOURCES)) {
-            // The server answers clients in parallel, so a push can overtake this reply.
-            // A row already pushed is the newer one and stays.
-            ((List<?>) response.getPayload()).forEach(item ->
-                    pool.putIfAbsent(((Equipment) item).getResourceId(), (Equipment) item));
+            // The server answers clients in parallel, so a push can overtake this reply:
+            // for each item the higher version wins.
+            ((List<?>) response.getPayload()).forEach(item -> store((Equipment) item));
             notifyResponse(rows());
         } else if (response.isAction(MessageType.RESOURCE_UPDATED)) {
             store((Equipment) response.getPayload());
@@ -101,8 +112,10 @@ public class ResourcePoolClientController extends ClientController {
                 .orElseThrow();
     }
 
+    /** Keeps the item unless this client already holds a newer version of it. */
     private void store(Equipment item) {
-        pool.put(item.getResourceId(), item);
+        pool.merge(item.getResourceId(), item,
+                (held, received) -> received.getVersion() >= held.getVersion() ? received : held);
     }
 
     private List<String> rows() {

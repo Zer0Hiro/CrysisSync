@@ -4,6 +4,7 @@ title CrisisSync - Activity Diagram 2: Produce & View SLA Report
 ' Lane order (left to right)
 |Scheduler|
 |System Administrator|
+|CrisisSyncServer|
 |ReportController|
 |SLAReportGenerator|
 
@@ -15,11 +16,11 @@ if (Report trigger?) then ([End of calendar month])
 else ([Administrator request])
   |System Administrator|
   :Open reports screen;
-  |ReportController|
+  |CrisisSyncServer|
   :Verify authenticated\nSystem Administrator (REQ-30);
   if (Authorized?) then ([Not authorized])
     |System Administrator|
-    :Display access denied;
+    :View access-denied message;
     stop
   else ([Authorized])
   endif
@@ -41,14 +42,15 @@ else ([Administrator request])
   endif
 endif
 
-|ReportController|
+|SLAReportGenerator|
 :Retrieve report data from DB;
 
 ' ===== BEGIN DB-FAILURE =====
 if (DB and server available?) then ([Unavailable / timeout])
-  group Exception: DB / server unavailable (REQ-29, TEST-06) {
     repeat
+      |ReportController|
       :Abort generation and log failure;
+      note left : Exception: DB / server unavailable (REQ-29, TEST-06)
       fork
         :Send failure alert to\nSystem Administrator;
       fork again
@@ -56,7 +58,6 @@ if (DB and server available?) then ([Unavailable / timeout])
       end fork
       :Retry report data retrieval\n(<= 5 min after recovery);
     repeat while (DB and server available?) is ([Unavailable / timeout]) not ([Available])
-  }
 else ([Available])
 endif
 ' ===== END DB-FAILURE =====

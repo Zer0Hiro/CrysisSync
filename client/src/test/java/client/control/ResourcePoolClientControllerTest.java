@@ -140,17 +140,33 @@ class ResourcePoolClientControllerTest {
 
     /**
      * Description: a push that overtakes the first load reply is not overwritten by older data.
-     * Input: a push that makes item 105 Available at station 4, then loadPool() answered with
-     *        105 still Reserved at station 2.
+     * Input: a push of item 105 at version 2 (Available at station 4), then loadPool() answered
+     *        with the older version 1 (105 still Reserved at station 2).
      * Expected: 5 rows, and row 105 shows Available at station 4.
      */
     @Test
     void aPushBeforeTheFirstLoadReplyIsKept() {
         controller.handleResponse(MessageEnvelope.push(MessageType.RESOURCE_UPDATED, new Equipment(105,
-                EquipmentType.GENERATOR, ResourceStatus.AVAILABLE, new Station(4), 630, FakeServerClient.SEEDED)));
+                EquipmentType.GENERATOR, ResourceStatus.AVAILABLE, new Station(4), 630, FakeServerClient.SEEDED, 2)));
         controller.loadPool();
         assertEquals(5, latest().size());
         assertEquals(row(105, "Generator", "Available", 4, 630), latest().get(4));
+    }
+
+    /**
+     * Description: pushes can arrive out of order; an older version never replaces a newer row.
+     * Input: loadPool(), a push of 102 at version 2 (Available at station 4), then a late push of
+     *        102 at version 1 (OutOfService at station 2).
+     * Expected: row 102 still shows Available at station 4.
+     */
+    @Test
+    void anOlderPushDoesNotReplaceANewerRow() {
+        controller.loadPool();
+        server.pushAvailable(102, 4);
+        controller.handleResponse(MessageEnvelope.push(MessageType.RESOURCE_UPDATED, new Equipment(102,
+                EquipmentType.FIRE_TRUCK, ResourceStatus.OUT_OF_SERVICE, new Station(2), 890,
+                FakeServerClient.SEEDED, 1)));
+        assertEquals(row(102, "FireTruck", "Available", 4, 890), latest().get(1));
     }
 
     /**
@@ -192,7 +208,7 @@ class ResourcePoolClientControllerTest {
         controller.loadPool();
         server.reservedElsewhere(101, 2);
         controller.updateEquipmentStatus(101, "Reserved", 3);
-        assertEquals(List.of("Equipment 101 cannot be reserved: it is no longer available."), conflicts);
+        assertEquals(List.of("Equipment 101 was changed by another client before your update."), conflicts);
         assertTrue(successes.isEmpty());
         assertTrue(errors.isEmpty());
     }

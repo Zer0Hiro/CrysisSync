@@ -1,57 +1,56 @@
 @startuml
 title CrisisSync - Package Diagram
 
+set separator none
 skinparam packageStyle folder
 
-' ===== Application packages =====
-package client {
-  package boundary as client.boundary {
+' ===== Packages: flat, named as the Java packages (Java has no real nesting) =====
+package "client" as client {
+}
+package "client.boundary" as client.boundary {
+}
+package "client.control" as client.control {
+}
+package "common" as common {
+}
+package "common.protocol" as common.protocol {
+}
+package "common.entity" as common.entity {
+  package "user" as common.entity.user {
   }
-  package control as client.control {
+  package "event" as common.entity.event {
+  }
+  package "resource" as common.entity.resource {
+  }
+  package "report" as common.entity.report {
   }
 }
-
-package common {
-  package entity as common.entity {
-    package user as common.entity.user {
-    }
-    package event as common.entity.event {
-    }
-    package resource as common.entity.resource {
-    }
-    package report as common.entity.report {
-    }
+package "server" as server {
+}
+package "server.boundary" as server.boundary {
+}
+package "server.control" as server.control {
+  package "admin" as server.control.admin {
   }
-  package protocol as common.protocol {
+  package "event" as server.control.event {
+  }
+  package "resource" as server.control.resource {
+  }
+  package "report" as server.control.report {
+  }
+  package "support" as server.control.support {
   }
 }
-
-package server {
-  package boundary as server.boundary {
-  }
-  package control as server.control {
-    package admin as server.control.admin {
-    }
-    package event as server.control.event {
-    }
-    package resource as server.control.resource {
-    }
-    package report as server.control.report {
-    }
-    package support as server.control.support {
-    }
-  }
-  package dao as server.dao {
-  }
+package "server.dao" as server.dao {
 }
-
-' ===== External libraries =====
 package "External Libraries" as ext {
   package javafx {
   }
-  package ocsf {
+  package atlantafx {
   }
   package ocsfplus {
+  }
+  package ocsf {
   }
   package jdbc {
   }
@@ -61,6 +60,9 @@ package "External Libraries" as ext {
 client.boundary ..> client.control : <<import>>
 client.control ..> common.protocol : <<access>>
 client.control ..> common.entity : <<access>>
+' FxThread (common root): screens run server replies on the JavaFX thread
+client.boundary ..> common : <<access>>
+server.boundary ..> common : <<access>>
 
 ' ----- Inside common.entity -----
 common.entity.user ..> common.entity.event : <<import>>
@@ -70,7 +72,20 @@ common.entity.event ..> common.entity.resource : <<import>>
 server.boundary ..> server.control.report : <<import>>
 server.boundary ..> server.control.event : <<import>>
 server.boundary ..> server.control.support : <<import>>
-server.boundary ..> server.control : <<import>>
+
+' ----- Entry points in the client / server roots (outside the ECB layers) -----
+' ClientApp opens the screens and gives each one its control class.
+client ..> client.boundary : <<import>>
+client ..> client.control : <<import>>
+' ServerApp is the composition root: it creates CrisisSyncServer, the
+' controllers and the DAO with its DBConnector, checks the DB connection
+' and opens ServerMonitorScreen.
+server ..> server.boundary : <<import>>
+server ..> server.control : <<import>>
+server ..> server.control.resource : <<import>>
+server ..> server.control.support : <<import>>
+server ..> server.dao : <<import>>
+server ..> jdbc : <<access>>
 
 ' ----- Inside server.control -----
 server.control.event ..> server.control.resource : <<access>>
@@ -81,6 +96,10 @@ server.control.report ..> server.control.admin : <<access>>
 server.control.report ..> server.control.support : <<access>>
 server.control.admin ..> server.control.support : <<access>>
 
+' ----- CrisisSyncServer (server.control root) routes to the controllers -----
+server.control ..> server.control.resource : <<import>>
+server.control ..> server.control.support : <<import>>
+
 ' ----- server.control as a whole (applies to every subpackage) -----
 server.control ..> server.dao : <<access>>
 server.control ..> common.protocol : <<access>>
@@ -90,11 +109,17 @@ server.dao ..> common.entity : <<import>>
 ' ===== Dependencies on external libraries =====
 client.boundary ..> javafx : <<access>>
 server.boundary ..> javafx : <<access>>
+client ..> javafx : <<access>>
+server ..> javafx : <<access>>
+client ..> atlantafx : <<access>>
+server.boundary ..> atlantafx : <<access>>
+common ..> javafx : <<access>>
 server.control ..> ocsf : <<access>>
 client.control ..> ocsfplus : <<access>>
 server.control ..> ocsfplus : <<access>>
 ocsfplus ..> ocsf : <<import>>
 server.dao ..> jdbc : <<access>>
+server.control ..> jdbc : <<access>>
 
 note as N1
   Observer: screens implement
@@ -114,6 +139,13 @@ note as N3
   starts it; no other package depends on it (no cycle).
 end note
 N3 .. server.control
+note as N5
+  ClientApp / ServerApp (client / server roots) are the entry
+  points, outside the ECB layers. ServerApp only creates and wires
+  the server, controllers and DAO at start-up; at run time nothing
+  calls through it. The boundary packages use only control.
+end note
+N5 .. server
 note as N4
   OCSF+ is built on top of OCSF. CrisisSyncClient and
   CrisisSyncServer extend EnhancedClient / EnhancedServer

@@ -12,7 +12,10 @@
 '   - No trivial operations (empty constructors, getters, setters).
 '   - Boundary classes show only their operations (no JavaFX widget fields).
 '   - Concurrency: pessimistic locking (SELECT ... FOR UPDATE inside one
-'     JDBC transaction in ResourceDAO), so no version fields or parameters.
+'     JDBC transaction in ResourceDAO), plus the row version the client last
+'     saw, checked under the lock (Equipment.version, seenVersion).
+'   - ClientApp / ServerApp are the entry points. They sit in the client /
+'     server root packages, outside the ECB layers, and have no ECB stereotype.
 '   - Packages follow package.puml: common.entity and server.control are
 '     split into sub-packages (user/event/resource/report and
 '     admin/event/resource/report/support).
@@ -133,6 +136,7 @@ package "common.entity" {
       - consumablesCost : double
       - missingEquipment : boolean
       + arePrerequisitesCompleted() : boolean
+      + markReady() : void
       + activate() : void
       + complete() : void
       + cancel() : void
@@ -202,6 +206,7 @@ package "common.entity" {
       - type : EquipmentType
       - engineHours : int
       - lastStatusUpdate : LocalDateTime
+      - version : int
       + markOutOfService() : void
       + reportMalfunction(description : String) : void
       + transferTo(station : Station) : void
@@ -326,6 +331,7 @@ package "ocsfplus" {
     + joinGroup(groupName : String, client : ConnectionToClient) : void
     + leaveGroup(groupName : String, client : ConnectionToClient) : void
     + sendToClient(clientId : String, message : MessageEnvelope) : boolean
+    + sendToClient(client : ConnectionToClient, message : MessageEnvelope) : boolean
     + sendToGroup(groupName : String, message : MessageEnvelope) : int
     + broadcast(message : MessageEnvelope) : int
     + getConnectedCount() : int
@@ -425,14 +431,28 @@ package "javafx" {
 }
 
 ' =====================================================================
-' client.boundary - JavaFX screens (one per actor / area)
+' client / server roots - entry points, outside the ECB layers
 ' =====================================================================
-package "client.boundary" {
+package "client" {
 
-  class ClientApp <<boundary>> {
+  class ClientApp {
     + start(stage : Stage) : void
     + stop() : void
   }
+}
+
+package "server" {
+
+  class ServerApp {
+    + start(stage : Stage) : void
+    + stop() : void
+  }
+}
+
+' =====================================================================
+' client.boundary - JavaFX screens (one per actor / area)
+' =====================================================================
+package "client.boundary" {
 
   class LoginScreen <<boundary>> {
     + onLoginClicked() : void
@@ -517,7 +537,7 @@ package "client.control" {
     + addListener(listener : ClientListener) : void
     # notifyResponse(response : Object) : void
     # notifyError(message : String) : void
-    # sendRequest(type : MessageType, payload : Serializable) : void
+    # sendRequest(type : MessageType, payload : Serializable) : CompletableFuture<MessageEnvelope>
     + subscribe(type : MessageType) : void
     + {abstract} handleResponse(response : MessageEnvelope) : void
   }
@@ -561,7 +581,7 @@ package "client.control" {
   class ResourcePoolClientController <<control>> {
     + loadPool() : void
     + statusChoices() : List<String>
-    + updateEquipmentStatus(equipmentId : int, status : String, stationId : int) : void
+    + updateEquipmentStatus(equipmentId : int, status : String, stationId : int) : CompletableFuture<Void>
     + transferEquipment(equipmentId : int, stationId : int) : void
     + updateCrewAvailability(crewId : int, reason : UnavailabilityReason, from : LocalDate, until : LocalDate) : void
     + handleResponse(response : MessageEnvelope) : void
@@ -587,11 +607,6 @@ package "client.control" {
 ' server.boundary - server UI, scheduler, external settlement system
 ' =====================================================================
 package "server.boundary" {
-
-  class ServerApp <<boundary>> {
-    + start(stage : Stage) : void
-    + stop() : void
-  }
 
   class ServerMonitorScreen <<boundary>> {
     + showServerAddress(ip : String, port : int) : void
@@ -672,7 +687,7 @@ package "server.control" {
       + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean
       + findCurrentTask(crewMember : User) : Task
       + promoteDependentTasks(taskId : int) : void
-      + cancelTask(taskId : int) : boolean
+      + cancelTask(taskId : int, dispatcher : User) : boolean
       + findNonFinalDependents(taskId : int) : List<Task>
       + findTasksOfEvent(eventId : int) : List<Task>
     }
@@ -712,7 +727,7 @@ package "server.control" {
       + reportMalfunction(equipmentId : int, description : String, reporter : User) : boolean
       + recordShiftStart(crewId : int, ready : boolean) : boolean
       + findResources(availableOnly : boolean) : List<Resource>
-      + updateEquipment(equipmentId : int, status : ResourceStatus, stationId : int, clientName : String) : UpdateResult
+      + updateEquipment(equipmentId : int, status : ResourceStatus, stationId : int, seenVersion : int, clientName : String) : UpdateResult
     }
 
   }
@@ -826,9 +841,9 @@ package "server.dao" {
   }
 
   class ResourceDAO <<control>> {
-    + reservePackage(taskId : int, resourceIds : List<Integer>) : boolean
+    + reservePackage(taskId : int, resourceIds : List<Integer>) : int
     + releaseByTask(taskId : int) : void
-    + updateStatus(resourceId : int, status : ResourceStatus, stationId : int) : UpdateResult
+    + updateStatus(resourceId : int, status : ResourceStatus, stationId : int, seenVersion : int) : UpdateResult
     + findNearestAvailableEquipment(type : EquipmentType, latitude : double, longitude : double, excludedIds : List<Integer>) : List<Equipment>
     + findNearestAvailableCrew(role : CrewRole, latitude : double, longitude : double, excludedIds : List<Integer>) : List<CrewMember>
     + findReservationsIn(month : YearMonth) : List<ResourceReservation>
@@ -842,12 +857,13 @@ package "server.dao" {
     UPDATED
     NOT_FOUND
     CONFLICT
+    REFUSED
   }
 
   class ReportDAO <<control>> {
     + save(report : Report) : void
     + findByMonth(month : YearMonth, type : ReportType) : Report
-    + existsFor(month : YearMonth) : boolean
+    + existsFor(month : YearMonth, type : ReportType) : boolean
   }
 }
 
@@ -1059,7 +1075,8 @@ end note
 note top of ClientBroadcaster
   <b>Design Pattern: Observer (push to subscribed clients)</b>
   NotificationController pushes through ClientBroadcaster,
-  implemented by CrisisSyncServer: broadcast (sendToAllClients)
+  implemented by CrisisSyncServer: broadcast (OCSF+ ClientSessionManager.broadcast,
+  in place of OCSF sendToAllClients: it also drops dead connections)
   for TASK_UPDATED / RESOURCE_UPDATED after a successful change;
   sendToRole for admin-only alerts (REPORT_FAILED, REQ-30).
   support never depends on CrisisSyncServer (no cycle).
@@ -1073,10 +1090,12 @@ note top of CrisisSyncServer
 end note
 
 note top of Application
-  <b>Entry points (JavaFX)</b>
-  ClientApp opens LoginScreen; ServerApp starts
-  CrisisSyncServer and opens ServerMonitorScreen.
-  They hold no business logic.
+  <b>Entry points (JavaFX), outside the ECB layers</b>
+  ClientApp (client root) opens LoginScreen and gives each
+  screen its control class. ServerApp (server root) is the
+  composition root: it creates and wires CrisisSyncServer,
+  the controllers and the DAO, and opens ServerMonitorScreen.
+  They hold no business logic; nothing calls through them.
 end note
 
 ' =====================================================================
@@ -1115,7 +1134,8 @@ end note
 '   LOAD_INITIAL_DATA: AdminClientController reads the local file and
 '   sends its content; the server never reads client paths.
 '   NotificationController broadcasts through ClientBroadcaster
-'   (support), which CrisisSyncServer implements with sendToAllClients,
+'   (support), which CrisisSyncServer implements with the OCSF+
+'   ClientSessionManager.broadcast (in place of OCSF sendToAllClients),
 '   only after a successful change; support never depends on
 '   CrisisSyncServer, so there is no package cycle.
 '   sendToRole(msg, role) sends only to the connections whose session

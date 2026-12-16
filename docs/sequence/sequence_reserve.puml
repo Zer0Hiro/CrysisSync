@@ -6,6 +6,7 @@
 '
 ' Rules applied:
 '   - ECB icons; every header is objectName : classType from class_ecb.puml.
+'     Library classes (OCSF, OCSF+, JDBC) are plain participants.
 '   - Every call matches a method name and parameters in class_ecb.puml
 '     (same name, same parameter names, same order). Actor lifelines are the
 '     logged-in User (role DISPATCHER / FIELD_COMMANDER), the type the
@@ -13,25 +14,28 @@
 '     What a parameter stands for in a scenario is shown in a note.
 '   - Boundary -> control only. Control reaches a screen only through
 '     ClientListener.onServerResponse (Observer).
-'   - Client and server talk only through OCSF: send / handleMessageFromClient
-'     on the way up, handleMessageFromServer on the way down.
+'   - Client and server talk only through OCSF+ over OCSF, as in Sequence 2:
+'     up: sendRequest -> sendToServer ->> handleMessageFromClient;
+'     down: ClientSessionManager.sendToClient (reply) or broadcast (push)
+'     -> ConnectionToClient.sendToClient ->> handleMessageFromServer.
+'     Socket hops are asynchronous (->>).
+'   - The session user (dispatcher / commander) is read from the
+'     connection: getInfo(infoType).
 '   - Concurrency: pessimistic locking in ResourceDAO.reservePackage
-'     (SELECT ... FOR UPDATE inside one JDBC transaction).
-'   - A task changes state in the Task entity (activate / complete / cancel)
-'     and TaskDAO.saveTask(task) stores the entity. The controller never
+'     (SELECT ... FOR UPDATE inside one JDBC transaction). The same
+'     transaction reserves the resources and sets the task ACTIVE, so the
+'     two never disagree. It returns the conflicting resource id (0 = none).
+'   - A task changes state in the Task entity (markReady / activate /
+'     complete / cancel) and TaskDAO.saveTask(task) stores the entity. The controller never
 '     passes a raw state to the DAO.
-'   - Dependent tasks are read from the task itself (its "dependents"
-'     association), so there is no DAO lookup in (d).
-'   - Size: void calls have no return arrow. The full push path to the
-'     clients (broadcast -> sendToAllClients -> handleMessageFromServer
-'     -> handleResponse -> onServerResponse) is drawn once, in (a); later
-'     broadcastTaskUpdate / broadcastResourceUpdate calls push the same way.
+'   - Size: void calls have no return arrow. The full push path and the
+'     full reply path (with the reply MessageEnvelope created by its static
+'     factory) are drawn in (a); (b)-(d) reply and push the same way.
 '   - clientA is the requesting user's CrisisSyncClient (the dispatcher's
 '     in (a)-(c), the field commander's in (d)); clientB is Dispatcher B's.
-'     The parameter client of handleMessageFromClient is the ConnectionToClient.
 '
 ' Scenarios (one alt, four operands):
-'   (a) successful reservation + live broadcast (sendToAllClients)
+'   (a) successful reservation + live broadcast to every connected client
 '   (b) race condition: two dispatchers reserve the same resource
 '   (c) task cancellation
 '   (d) task completion report + resource release
@@ -53,55 +57,89 @@ boundary "fieldScreen : FieldScreen" as fieldScreen
 control "fieldCtrl : FieldClientController" as fieldCtrl
 control "clientA : CrisisSyncClient" as clientA
 control "clientB : CrisisSyncClient" as clientB
+participant "conn : ConnectionToClient" as conn
 control "server : CrisisSyncServer" as server
+participant "sessionMgr : ClientSessionManager" as sessionMgr
+participant "reply : MessageEnvelope" as reply
 control "taskMgr : TaskManagementController" as taskMgr
 control "allocCtrl : ResourceAllocationController" as allocCtrl
 control "notifier : NotificationController" as notifier
 control "audit : AuditLogController" as audit
 control "taskDAO : TaskDAO" as taskDAO
 control "resDAO : ResourceDAO" as resDAO
+participant "connB : Connection" as connB
+participant "connA : Connection" as connA
 entity "task : Task" as task
 entity "dependent : Task" as dependent
 entity "result : ReservationResult" as result
+entity "conflict : ReservationResult" as conflict
+entity "refused : ReservationResult" as refused
 
 alt (a) reservation succeeds
 
   dispatcher -> resScreen ++ : onConfirmReservation()
   resScreen -> resCtrl ++ : requestManualReservation(taskId, resourceIds)
+  resCtrl -> resCtrl : sendRequest(type, payload)
+  note right of resCtrl : type = MANUAL_RESERVATION, payload = taskId, resourceIds
   resCtrl -> clientA ++ : sendRequest(action, payload)
-  clientA -> server ++ : handleMessageFromClient(msg, client)
-  server -> server : handle(request, client)
+  clientA -> clientA : sendToServer(msg)
+  clientA ->> server ++ : handleMessageFromClient(msg, client)
   deactivate clientA
   deactivate resCtrl
+  server -> server : handle(request, client)
   server -> server : authorize(request, client)
+  server -> conn ++ : getInfo(infoType)
+  return dispatcher
+  server -> server : route(request, client)
   server -> taskMgr ++ : requestReservation(taskId, resourceIds, dispatcher)
-  taskMgr -> taskDAO : findTask(taskId)
-  taskDAO --> taskMgr : task
-  taskMgr -> task : arePrerequisitesCompleted()
-  task --> taskMgr : true
+  taskMgr -> taskDAO ++ : findTask(taskId)
+  return task
+  taskMgr -> task ++ : arePrerequisitesCompleted()
+  return ready
+  break not ready: task is BLOCKED (REQ-03)
+    create refused
+    taskMgr -> refused : <<create>>
+    note right of refused : success = false, nothing reserved
+    taskMgr --> server : refused
+    note right of server : reply = MessageEnvelope.badRequest(request, reason), sent as below
+  end
   taskMgr -> allocCtrl ++ : reserveManually(taskId, resourceIds)
   allocCtrl -> resDAO ++ : reservePackage(taskId, resourceIds)
-  note right of resDAO
-    One JDBC transaction: SELECT ... FOR UPDATE
-    (ascending id); all AVAILABLE -> RESERVED,
-    insert reservations, commit()
+  resDAO -> connB : setAutoCommit(autoCommit)
+  resDAO -> connB : prepareStatement(sql)
+  note right of connB
+    SELECT ... FOR UPDATE on every resource
+    (ascending id): all AVAILABLE ->
+    UPDATE to RESERVED, insert reservations,
+    UPDATE Task SET state = ACTIVE
   end note
-  return true
-  loop each resource
+  resDAO -> connB : commit()
+  return conflictingId
+  note right of resDAO : conflictingId = 0: everything reserved
+  allocCtrl -> resDAO ++ : findAll()
+  return resources
+  loop each reserved resource
     allocCtrl -> notifier : broadcastResourceUpdate(resource)
   end
   create result
   allocCtrl -> result : <<create>>
-  allocCtrl --> taskMgr : result (success = true)
+  allocCtrl --> taskMgr : result
+  note right of allocCtrl : success = true
   deactivate allocCtrl
   taskMgr -> task : activate()
-  taskMgr -> taskDAO : saveTask(task)
+  note right of task : in memory only: reservePackage already stored ACTIVE
   taskMgr -> audit : record(user, eventId, action, details)
-  note right of audit : action = RESERVED
+  note right of audit : user = dispatcher, action = RESERVED
   taskMgr -> notifier ++ : broadcastTaskUpdate(task)
   notifier -> server : broadcast(msg)
-  server -> server : sendToAllClients(msg)
-  server -> clientA ++ : handleMessageFromServer(msg)
+  server -> sessionMgr ++ : broadcast(message)
+  loop each connected client
+    sessionMgr -> conn : sendToClient(msg)
+  end
+  conn ->> clientB : handleMessageFromServer(msg)
+  note right of clientB : Dispatcher B's screens refresh the same way
+  conn ->> clientA ++ : handleMessageFromServer(msg)
+  deactivate sessionMgr
   deactivate notifier
   clientA -> eventCtrl ++ : handleResponse(response)
   eventCtrl -> statusScreen : onServerResponse(response)
@@ -109,8 +147,14 @@ alt (a) reservation succeeds
   deactivate clientA
   taskMgr --> server : result
   deactivate taskMgr
-  server -> clientA ++ : handleMessageFromServer(msg)
+  create reply
+  server -> reply : <<create>>
+  note right of reply : MessageEnvelope.ok(request, payload), payload = result
+  server -> sessionMgr ++ : sendToClient(client, message)
   deactivate server
+  sessionMgr -> conn : sendToClient(msg)
+  conn ->> clientA ++ : handleMessageFromServer(msg)
+  deactivate sessionMgr
   clientA -> resCtrl ++ : handleResponse(response)
   resCtrl -> resScreen : onServerResponse(response)
   deactivate resCtrl
@@ -120,63 +164,73 @@ alt (a) reservation succeeds
 
 else (b) race condition: two dispatchers, same resource
 
-  par Dispatcher A (as in (a))
-    clientA -> server ++ : handleMessageFromClient(msg, client)
-    server -> server : handle(request, client)
-  else Dispatcher B
-    clientB -> server ++ : handleMessageFromClient(msg, client)
-    server -> server : handle(request, client)
+  note over clientA, server
+    Dispatchers A and B each send a reservation (as in (a)) whose
+    package includes resource 101 (AVAILABLE). OCSF runs each
+    connection on its own thread, so both run at the same time.
+    B's SELECT ... FOR UPDATE gets the row lock first.
+  end note
+  par Dispatcher B wins the lock
+    clientB ->> server : handleMessageFromClient(msg, client)
+    server -> taskMgr : requestReservation(taskId, resourceIds, dispatcher)
+    taskMgr -> allocCtrl : reserveManually(taskId, resourceIds)
+    allocCtrl -> resDAO : reservePackage(taskId, resourceIds)
+    resDAO -> connB : setAutoCommit(autoCommit)
+    resDAO -> connB : prepareStatement(sql)
+    note right of connB : SELECT ... FOR UPDATE locks 101, reads AVAILABLE
+    resDAO -> connB : commit()
+    note right of connB : 101 RESERVED, B's task ACTIVE; lock released. B continues as in (a)
+    resDAO --> allocCtrl : conflictingId
+    note right of resDAO : conflictingId = 0
+  else Dispatcher A is blocked, then rejected
+    clientA ->> server : handleMessageFromClient(msg, client)
+    server -> taskMgr : requestReservation(taskId, resourceIds, dispatcher)
+    taskMgr -> allocCtrl : reserveManually(taskId, resourceIds)
+    allocCtrl -> resDAO : reservePackage(taskId, resourceIds)
+    resDAO -> connA : setAutoCommit(autoCommit)
+    resDAO -> connA : prepareStatement(sql)
+    note right of connA
+      SELECT ... FOR UPDATE waits for B's lock on 101,
+      then reads RESERVED: the package is not available
+    end note
+    resDAO -> connA : rollback()
+    note right of connA : nothing reserved (REQ-02), task stays READY (REQ-03)
+    resDAO --> allocCtrl : conflictingId
+    note right of resDAO : conflictingId = 101
+    create conflict
+    allocCtrl -> conflict : <<create>>
+    note right of conflict : success = false, conflictingResourceId = conflictingId
+    allocCtrl --> taskMgr : conflict
+    taskMgr -> audit : record(user, eventId, action, details)
+    note right of audit : user = dispatcher, action = RESERVATION_CONFLICT
+    taskMgr --> server : conflict
+    note right of server : reply = MessageEnvelope.conflict(request, reason)
+    server -> sessionMgr : sendToClient(client, message)
+    sessionMgr -> conn : sendToClient(msg)
+    conn ->> clientA : handleMessageFromServer(msg)
+    clientA -> resCtrl : handleResponse(response)
+    resCtrl -> resScreen : showConflict(message)
   end
-  note over clientB, server
-    Both requests (for different tasks) include resource 101
-    (AVAILABLE). The first call below is B's, the second is A's.
-    OCSF runs each connection on its own thread.
-  end note
-  server -> taskMgr ++ : requestReservation(taskId, resourceIds, dispatcher)
-  taskMgr -> allocCtrl ++ : reserveManually(taskId, resourceIds)
-  allocCtrl -> resDAO ++ : reservePackage(taskId, resourceIds)
-  return true
-  deactivate allocCtrl
-  deactivate taskMgr
-  deactivate server
-  server -> taskMgr ++ : requestReservation(taskId, resourceIds, dispatcher)
-  taskMgr -> allocCtrl ++ : reserveManually(taskId, resourceIds)
-  allocCtrl -> resDAO ++ : reservePackage(taskId, resourceIds)
-  note right of resDAO
-    B locked the rows first and committed (B continues as in (a)).
-    A's SELECT ... FOR UPDATE waited, then read RESERVED:
-    rollback(), nothing reserved (REQ-02), task stays Ready (REQ-03).
-  end note
-  return false
-  allocCtrl --> taskMgr : result (success = false, conflictingResourceId)
-  deactivate allocCtrl
-  taskMgr -> audit : record(user, eventId, action, details)
-  note right of audit : action = RESERVATION_CONFLICT
-  taskMgr --> server : result
-  deactivate taskMgr
-  server -> clientA ++ : handleMessageFromServer(msg)
-  deactivate server
-  clientA -> resCtrl ++ : handleResponse(response)
-  resCtrl -> resScreen ++ : onServerResponse(response)
-  deactivate resCtrl
-  deactivate clientA
-  resScreen -> resScreen : showConflict(message)
-  deactivate resScreen
 
 else (c) task cancelled
 
   dispatcher -> statusScreen ++ : onCancelTaskClicked()
   statusScreen -> eventCtrl ++ : cancelTask(taskId, confirmed)
   note right of eventCtrl : confirmed = false: only list the dependents
+  eventCtrl -> eventCtrl : sendRequest(type, payload)
   eventCtrl -> clientA ++ : sendRequest(action, payload)
-  clientA -> server ++ : handleMessageFromClient(msg, client)
-  server -> server : handle(request, client)
+  clientA ->> server ++ : handleMessageFromClient(msg, client)
   deactivate clientA
   deactivate eventCtrl
+  server -> server : handle(request, client)
+  server -> server : route(request, client)
   server -> taskMgr ++ : findNonFinalDependents(taskId)
   return dependents
-  server -> clientA ++ : handleMessageFromServer(msg)
+  server -> sessionMgr ++ : sendToClient(client, message)
   deactivate server
+  sessionMgr -> conn : sendToClient(msg)
+  conn ->> clientA ++ : handleMessageFromServer(msg)
+  deactivate sessionMgr
   clientA -> eventCtrl ++ : handleResponse(response)
   eventCtrl -> statusScreen : onServerResponse(response)
   deactivate eventCtrl
@@ -184,24 +238,36 @@ else (c) task cancelled
   statusScreen -> statusScreen : confirmCancellation(taskCount)
   opt confirmed
     statusScreen -> eventCtrl ++ : cancelTask(taskId, confirmed)
+    eventCtrl -> eventCtrl : sendRequest(type, payload)
     eventCtrl -> clientA ++ : sendRequest(action, payload)
-    clientA -> server ++ : handleMessageFromClient(msg, client)
-    server -> server : handle(request, client)
+    clientA ->> server ++ : handleMessageFromClient(msg, client)
     deactivate clientA
     deactivate eventCtrl
-    server -> taskMgr ++ : cancelTask(taskId)
-    loop task and dependents
+    server -> server : handle(request, client)
+    server -> server : route(request, client)
+    server -> conn ++ : getInfo(infoType)
+    return dispatcher
+    server -> taskMgr ++ : cancelTask(taskId, dispatcher)
+    taskMgr -> taskDAO ++ : findTask(taskId)
+    return task
+    taskMgr -> taskMgr ++ : findNonFinalDependents(taskId)
+    return dependents
+    loop task, then each of its dependents
+      note right of taskMgr : task = the current task of the loop, taskId = its id
       taskMgr -> task : cancel()
       taskMgr -> taskDAO : saveTask(task)
       taskMgr -> allocCtrl : releaseResources(taskId)
       taskMgr -> audit : record(user, eventId, action, details)
-  note right of audit : action = TASK_CANCELLED
+      note right of audit : user = dispatcher, action = TASK_CANCELLED
       taskMgr -> notifier : broadcastTaskUpdate(task)
     end
     taskMgr --> server : true
     deactivate taskMgr
-    server -> clientA ++ : handleMessageFromServer(msg)
+    server -> sessionMgr ++ : sendToClient(client, message)
     deactivate server
+    sessionMgr -> conn : sendToClient(msg)
+    conn ->> clientA ++ : handleMessageFromServer(msg)
+    deactivate sessionMgr
     clientA -> eventCtrl ++ : handleResponse(response)
     eventCtrl -> statusScreen : onServerResponse(response)
     deactivate eventCtrl
@@ -213,16 +279,23 @@ else (d) task completed, resources released
 
   commander -> fieldScreen ++ : onReportCompletionClicked()
   fieldScreen -> fieldCtrl ++ : reportTaskCompletion(taskId)
+  fieldCtrl -> fieldCtrl : sendRequest(type, payload)
   fieldCtrl -> clientA ++ : sendRequest(action, payload)
-  clientA -> server ++ : handleMessageFromClient(msg, client)
-  server -> server : handle(request, client)
+  clientA ->> server ++ : handleMessageFromClient(msg, client)
   deactivate clientA
   deactivate fieldCtrl
+  server -> server : handle(request, client)
+  server -> server : authorize(request, client)
+  server -> conn ++ : getInfo(infoType)
+  return commander
+  server -> server : route(request, client)
   server -> taskMgr ++ : completeTask(taskId, commander)
   note right of taskMgr
     Only this task's Field Commander,
     only an Active task (REQ-09).
   end note
+  taskMgr -> taskDAO ++ : findTask(taskId)
+  return task
   taskMgr -> task : complete()
   taskMgr -> taskDAO : saveTask(task)
   taskMgr -> allocCtrl ++ : releaseResources(taskId)
@@ -231,28 +304,34 @@ else (d) task completed, resources released
     Back to AVAILABLE; an OUT_OF_SERVICE
     item stays out of service (REQ-11).
   end note
-  loop each resource
+  allocCtrl -> resDAO ++ : findAll()
+  return resources
+  loop each released resource
     allocCtrl -> notifier : broadcastResourceUpdate(resource)
   end
   deactivate allocCtrl
   taskMgr -> taskMgr ++ : promoteDependentTasks(taskId)
-  loop each dependent
-    taskMgr -> dependent : arePrerequisitesCompleted()
-    dependent --> taskMgr : allDone
-    opt allDone, dependent READY
+  loop each dependent of task (its "dependents" association)
+    taskMgr -> dependent ++ : arePrerequisitesCompleted()
+    return allDone
+    opt allDone and dependent BLOCKED
+      taskMgr -> dependent : markReady()
       taskMgr -> taskDAO : saveTask(task)
-      note right of taskDAO : task = dependent (both calls)
+      note right of taskDAO : task = dependent, now READY (both calls)
       taskMgr -> notifier : broadcastTaskUpdate(task)
     end
   end
   deactivate taskMgr
   taskMgr -> audit : record(user, eventId, action, details)
-  note right of audit : action = TASK_COMPLETED
+  note right of audit : user = commander, action = TASK_COMPLETED
   taskMgr -> notifier : broadcastTaskUpdate(task)
   taskMgr --> server : true
   deactivate taskMgr
-  server -> clientA ++ : handleMessageFromServer(msg)
+  server -> sessionMgr ++ : sendToClient(client, message)
   deactivate server
+  sessionMgr -> conn : sendToClient(msg)
+  conn ->> clientA ++ : handleMessageFromServer(msg)
+  deactivate sessionMgr
   clientA -> fieldCtrl ++ : handleResponse(response)
   fieldCtrl -> fieldScreen : onServerResponse(response)
   deactivate fieldCtrl

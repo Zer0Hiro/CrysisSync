@@ -70,11 +70,12 @@ class ResourceDAOLockingTest {
         ExecutorService pool = Executors.newFixedThreadPool(3);
         CountDownLatch start = new CountDownLatch(1);
         List<Future<UpdateResult>> results = new ArrayList<>();
+        int seen = Integer.parseInt(read("version"));
         for (int station = 2; station <= 4; station++) {
             int target = station;
             results.add(pool.submit(() -> {
                 start.await();
-                return dao.updateStatus(ITEM, ResourceStatus.RESERVED, target);
+                return dao.updateStatus(ITEM, ResourceStatus.RESERVED, target, seen);
             }));
         }
         start.countDown();
@@ -105,6 +106,7 @@ class ResourceDAOLockingTest {
     @Test
     void secondRequestWaitsForTheLockThenSeesTheCommittedStatus() throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
+        int seen = Integer.parseInt(read("version"));
         try (Connection holder = connector.openConnection()) {
             holder.setAutoCommit(false);
             try (PreparedStatement lock = holder.prepareStatement(
@@ -113,12 +115,13 @@ class ResourceDAOLockingTest {
                 lock.executeQuery().close();
             }
 
-            Future<UpdateResult> waiting = pool.submit(() -> dao.updateStatus(ITEM, ResourceStatus.RESERVED, 3));
+            Future<UpdateResult> waiting = pool.submit(() -> dao.updateStatus(ITEM, ResourceStatus.RESERVED, 3, seen));
             Thread.sleep(1000);
             assertFalse(waiting.isDone(), "updateStatus did not wait for the row lock");
 
             try (PreparedStatement reserve = holder.prepareStatement(
-                    "UPDATE Equipment SET status = 'Reserved', current_station_id = 2 WHERE equipment_id = ?")) {
+                    "UPDATE Equipment SET status = 'Reserved', current_station_id = 2, version = version + 1 "
+                    + "WHERE equipment_id = ?")) {
                 reserve.setInt(1, ITEM);
                 reserve.executeUpdate();
             }

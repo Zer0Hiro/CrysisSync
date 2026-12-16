@@ -1,6 +1,8 @@
-package client.boundary;
+package client;
 
 import atlantafx.base.theme.PrimerLight;
+import client.boundary.LoginScreen;
+import client.boundary.ResourcePoolScreen;
 import client.control.CrisisSyncClient;
 import client.control.LoginClientController;
 import client.control.ResourcePoolClientController;

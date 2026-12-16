@@ -299,7 +299,7 @@ class ResourcePoolScreenTest {
         });
         DialogPane alert = callFx(() -> conflictAlertWindow().map(w -> (DialogPane) w.getScene().getRoot()))
                 .orElseThrow(() -> new AssertionError("no Conflict alert is open"));
-        assertEquals("Equipment 101 cannot be reserved: it is no longer available.",
+        assertEquals("Equipment 101 was changed by another client before your update.",
                 callFx(alert::getContentText));
         assertFalse(callFx(errorLabel::isVisible));
         assertFalse(callFx(successLabel::isVisible));

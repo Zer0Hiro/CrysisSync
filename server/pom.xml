@@ -16,7 +16,7 @@
     <name>CrisisSync Server</name>
 
     <properties>
-        <main.class>server.boundary.ServerApp</main.class>
+        <main.class>server.ServerApp</main.class>
     </properties>
 
     <dependencies>

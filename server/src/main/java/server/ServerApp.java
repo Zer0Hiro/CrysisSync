@@ -1,4 +1,4 @@
-package server.boundary;
+package server;
 
 import atlantafx.base.theme.PrimerLight;
 import javafx.application.Application;
@@ -6,6 +6,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+import server.boundary.ServerMonitorScreen;
 import server.control.CrisisSyncServer;
 import server.control.resource.ResourcePoolController;
 import server.control.support.AuditLogController;

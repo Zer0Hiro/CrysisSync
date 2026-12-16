@@ -9,6 +9,10 @@
 '      (with the DB / server failure and retry),
 '   2. on-demand generation for a chosen past month,
 '   3. viewing stored reports for different months.
+' MessageEnvelope and the OCSF / OCSF+ classes are library classes: plain
+' participants. EnhancedClient.sendRequest creates the request; the server
+' creates the reply with a MessageEnvelope factory after the controller
+' returns. Every message to a client goes through the ClientSessionManager.
 ' =====================================================================
 
 skinparam sequenceMessageAlign center
@@ -39,15 +43,17 @@ hide footbox
 actor "admin : User" as admin
 boundary "screen : ReportsScreen" as screen
 control "reportCtrl : ReportClientController" as reportCtrl
-entity "request : MessageEnvelope" as request
+participant "request : MessageEnvelope" as request
 control "client : CrisisSyncClient" as client
 participant "conn : ConnectionToClient" as conn
 control "server : CrisisSyncServer" as server
-entity "reply : MessageEnvelope" as reply
+participant "sessionMgr : ClientSessionManager" as sessionMgr
+participant "reply : MessageEnvelope" as reply
 control "auth : AuthenticationController" as auth
 boundary "scheduler : MonthlyReportScheduler" as scheduler
 control "reportController : ReportController" as reportController
 control "notifier : NotificationController" as notifier
+control "audit : AuditLogController" as audit
 control "slaGen : SLAReportGenerator" as slaGen
 entity "report : Report" as report
 control "eventDAO : EventDAO" as eventDAO
@@ -92,7 +98,7 @@ alt end of calendar month (REQ-21)
       loop for each EventType
         slaGen -> report : addRow(label, value)
       end
-      note right of report : value = "No data"
+      note right of report : value = Double.NaN, shown as "No data"
     end
     slaGen --> reportController -- : report
     note right of slaGen : <= 30 s for 10,000 events (REQ-28)
@@ -100,7 +106,7 @@ alt end of calendar month (REQ-21)
     reportDAO -> db ++ : openConnection()
     db --> reportDAO -- : connection
     reportDAO --> reportController --
-    reportController --> scheduler
+    reportController --> scheduler --
 
   else DB or server unavailable / timeout (REQ-29, TEST-06)
     reportController -> slaGen ++ : generate(month)
@@ -108,31 +114,45 @@ alt end of calendar month (REQ-21)
     eventDAO -> db ++ : openConnection()
     db --> eventDAO -- : SQLException
     eventDAO --> slaGen -- : SQLException
-    slaGen --> reportController -- : generation failed
+    slaGen --> reportController -- : SQLException
+    reportController -> audit : record(user, eventId, action, details)
+    note right of audit
+      Failure logged (TEST-06): action = REPORT_FAILED,
+      details = month and reason; user = none (scheduler)
+    end note
     reportController -> notifier ++ : notifyReportFailure(month, reason)
     notifier -> server ++ : sendToRole(msg, role)
     note right of notifier
       Through the ClientBroadcaster
       interface (Observer); msg type =
-      REPORT_FAILED, role = SYSTEM_ADMINISTRATOR
+      REPORT_FAILED, role = SYSTEM_ADMINISTRATOR.
+      No administrator online: the failure
+      stays in the audit log.
     end note
     loop for each connection whose session user has the role
-      server -> conn ++ : sendToClient(msg)
+      server -> sessionMgr ++ : sendToClient(client, message)
+      sessionMgr -> conn ++ : sendToClient(msg)
       conn ->> client ++ : handleMessageFromServer(msg)
       deactivate conn
+      deactivate sessionMgr
     end
     server --> notifier --
     notifier --> reportController --
-    reportController --> scheduler
+    reportController --> scheduler --
     client -> reportCtrl ++ : handleResponse(response)
     reportCtrl -> screen : showError(message)
     deactivate reportCtrl
     deactivate client
 
-    loop until the report of the month is stored
+    loop every retry interval, while a report of the month is missing
       scheduler -> scheduler : onRetryTimer()
-      scheduler -> reportController : retryMissingReports()
-      reportController -> reportDAO ++ : existsFor(month)
+      scheduler -> reportController ++ : retryMissingReports()
+      note right of reportController
+        month = the month whose generation failed,
+        kept by ReportController since that run;
+        type = SLA_COMPLIANCE
+      end note
+      reportController -> reportDAO ++ : existsFor(month, type)
       reportDAO --> reportController -- : exists
       opt report missing and DB and server available again
         reportController -> slaGen ++ : generate(month)
@@ -148,10 +168,9 @@ alt end of calendar month (REQ-21)
           5 minutes after recovery (REQ-29)
         end note
       end
-      reportController --> scheduler
+      reportController --> scheduler --
     end
   end
-  deactivate reportController
   scheduler -> scheduler : scheduleNextRun()
   deactivate scheduler
 
@@ -165,12 +184,12 @@ else administrator requests a report for a chosen past month (REQ-25)
   end note
   screen -> reportCtrl ++ : requestReports(month)
   reportCtrl -> reportCtrl : sendRequest(type, payload)
-  reportCtrl -> request ** : <<create>>
-  note right of request
-    action = REQUEST_REPORTS
-    payload = month
-  end note
   reportCtrl -> client ++ : sendRequest(action, payload)
+  client -> request ** : <<create>>
+  note right of request
+    MessageEnvelope.request(action, payload):
+    action = REQUEST_REPORTS, payload = month
+  end note
   client -> client : sendToServer(msg)
   client ->> server ++ : handleMessageFromClient(msg, client)
   server -> server : handle(request, client)
@@ -180,19 +199,25 @@ else administrator requests a report for a chosen past month (REQ-25)
   deactivate screen
 
   server -> server : authorize(request, client)
+  server -> conn ++ : getInfo(infoType)
+  conn --> server -- : user
   server -> auth ++ : isAuthorized(user, role)
   auth --> server -- : authorized
-  server -> reply ** : <<create>>
 
   alt not an authenticated System Administrator (REQ-30)
-    note right of reply : status = ERROR, errorMessage = "Access denied"
+    note right of server : reply = MessageEnvelope.error(request, "Access denied")
   else authorized
     server -> server : route(request, client)
     server -> reportController ++ : generateOnDemand(month, requester)
+    note right of reportController : requester = user
     reportController -> reportController : isCompletedMonth(month)
     alt month has not ended (REQ-26)
-      reportController --> server : rejected
-      note right of reply : status = BAD_REQUEST, errorMessage = "Month has not ended"
+      reportController --> server : reports
+      note right of server
+        reports is empty: nothing generated;
+        reply = MessageEnvelope.badRequest(request,
+        "Month has not ended")
+      end note
     else month has ended
       reportController -> slaGen ++ : generate(month)
       note right of slaGen
@@ -203,14 +228,17 @@ else administrator requests a report for a chosen past month (REQ-25)
       reportController -> reportDAO ++ : save(report)
       reportDAO --> reportController --
       reportController --> server : reports
-      note right of reply : payload = reports
+      note right of server : reply = MessageEnvelope.ok(request, reports)
     end
     deactivate reportController
   end
 
-  server -> conn ++ : sendToClient(msg)
+  server -> reply ** : <<create>>
+  server -> sessionMgr ++ : sendToClient(client, message)
+  sessionMgr -> conn ++ : sendToClient(msg)
   conn ->> client ++ : handleMessageFromServer(msg)
   deactivate conn
+  deactivate sessionMgr
   deactivate server
   client -> reportCtrl ++ : handleResponse(response)
   alt response has an error
@@ -230,11 +258,11 @@ else administrator views stored reports (REQ-27)
     admin -> screen ++ : onViewReportClicked()
     screen -> reportCtrl ++ : viewReport(month, type)
     reportCtrl -> reportCtrl : sendRequest(type, payload)
-    note right of reportCtrl
-      New MessageEnvelope: action = VIEW_REPORT,
-      payload = month and report type
-    end note
     reportCtrl -> client ++ : sendRequest(action, payload)
+    note right of client
+      Creates a new request MessageEnvelope, as above:
+      action = VIEW_REPORT, payload = month and report type
+    end note
     client -> client : sendToServer(msg)
     client ->> server ++ : handleMessageFromClient(msg, client)
     server -> server : handle(request, client)
@@ -243,6 +271,8 @@ else administrator views stored reports (REQ-27)
     deactivate screen
 
     server -> server : authorize(request, client)
+    server -> conn ++ : getInfo(infoType)
+    conn --> server -- : user
     server -> auth ++ : isAuthorized(user, role)
     auth --> server -- : authorized
     note right of server
@@ -251,14 +281,21 @@ else administrator views stored reports (REQ-27)
     end note
     server -> server : route(request, client)
     server -> reportController ++ : viewReport(month, type, requester)
+    note right of reportController : requester = user
     reportController -> reportDAO ++ : findByMonth(month, type)
     reportDAO -> db ++ : openConnection()
     db --> reportDAO -- : connection
     reportDAO --> reportController -- : report
     reportController --> server -- : report
-    server -> conn ++ : sendToClient(msg)
+    note right of server
+      New reply: MessageEnvelope.ok(request, report),
+      or notFound(request, reason) if no report is stored
+    end note
+    server -> sessionMgr ++ : sendToClient(client, message)
+    sessionMgr -> conn ++ : sendToClient(msg)
     conn ->> client ++ : handleMessageFromServer(msg)
     deactivate conn
+    deactivate sessionMgr
     deactivate server
     client -> reportCtrl ++ : handleResponse(response)
     alt report found for the month

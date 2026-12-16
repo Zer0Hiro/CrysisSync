@@ -32,19 +32,19 @@ public class FakeResourceDAO extends ResourceDAO {
         super(null); // never opens a connection
     }
 
-    /** The five items of the Task 2 table (101-105). */
+    /** The five items of the Task 2 table (101-105), as sql/crisissync_proto.sql inserts them. */
     public static FakeResourceDAO withTask2Equipment() {
         FakeResourceDAO dao = new FakeResourceDAO();
         dao.add(101, EquipmentType.AMBULANCE, ResourceStatus.AVAILABLE, 1);
-        dao.add(102, EquipmentType.FIRE_TRUCK, ResourceStatus.RESERVED, 2);
-        dao.add(103, EquipmentType.BULLDOZER, ResourceStatus.OUT_OF_SERVICE, 3);
-        dao.add(104, EquipmentType.DECONTAMINATION_TENT, ResourceStatus.AVAILABLE, 1);
-        dao.add(105, EquipmentType.GENERATOR, ResourceStatus.AVAILABLE, 4);
+        dao.add(102, EquipmentType.FIRE_TRUCK, ResourceStatus.AVAILABLE, 1);
+        dao.add(103, EquipmentType.BULLDOZER, ResourceStatus.OUT_OF_SERVICE, 2);
+        dao.add(104, EquipmentType.DECONTAMINATION_TENT, ResourceStatus.AVAILABLE, 3);
+        dao.add(105, EquipmentType.GENERATOR, ResourceStatus.RESERVED, 2);
         return dao;
     }
 
     public void add(int id, EquipmentType type, ResourceStatus status, int stationId) {
-        items.add(equipment(id, type, status, stationId));
+        items.add(equipment(id, type, status, stationId, 1));
     }
 
     @Override
@@ -56,25 +56,31 @@ public class FakeResourceDAO extends ResourceDAO {
     }
 
     @Override
-    public synchronized UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId) throws SQLException {
+    public synchronized UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId,
+                                                  int seenVersion) throws SQLException {
         if (failWith != null) {
             throw failWith;
         }
         updates.add(new UpdateCall(resourceId, status, stationId));
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i) instanceof Equipment e && e.getResourceId() == resourceId) {
-                // Same rule as ResourceDAO; synchronized stands in for its row lock.
-                if (status == ResourceStatus.RESERVED && !e.isAvailable()) {
+                // Same rules as ResourceDAO; synchronized stands in for its row lock.
+                if (e.getVersion() != seenVersion) {
                     return UpdateResult.CONFLICT;
                 }
-                items.set(i, equipment(resourceId, e.getType(), status, stationId));
+                if (status == ResourceStatus.RESERVED && e.getStatus() != ResourceStatus.AVAILABLE) {
+                    return UpdateResult.REFUSED;
+                }
+                items.set(i, equipment(resourceId, e.getType(), status, stationId, e.getVersion() + 1));
                 return UpdateResult.UPDATED;
             }
         }
         return UpdateResult.NOT_FOUND;
     }
 
-    private static Equipment equipment(int id, EquipmentType type, ResourceStatus status, int stationId) {
-        return new Equipment(id, type, status, new Station(stationId), 100, LocalDateTime.of(2026, 1, 1, 8, 0));
+    private static Equipment equipment(int id, EquipmentType type, ResourceStatus status, int stationId,
+                                       int version) {
+        return new Equipment(id, type, status, new Station(stationId), 100, LocalDateTime.of(2026, 1, 1, 8, 0),
+                version);
     }
 }

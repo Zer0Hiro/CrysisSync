@@ -5,6 +5,8 @@ import client.control.ResourcePoolClientController;
 import common.FxThread;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
@@ -24,7 +26,8 @@ import java.util.List;
  * The equipment table, and under it the form for the selected item: choose a status and a
  * station, then Update saves both (Task2 B.3). A saved update shows a green message, a
  * reservation lost to another client opens the Conflict alert, and any other refusal shows the
- * server's reason in red. The table follows the server's pushes on its own.
+ * server's reason in red. The table is loaded once after login and then follows the server's
+ * pushes on its own.
  */
 public class ResourcePoolScreen implements ClientListener {
 
@@ -51,6 +54,8 @@ public class ResourcePoolScreen implements ClientListener {
 
     private ResourcePoolClientController controller;
     private Alert conflictAlert;
+    /** True while an update waits for the server's answer, so Update cannot send it twice. */
+    private final BooleanProperty updating = new SimpleBooleanProperty(false);
 
     /** Called by FXMLLoader once the @FXML fields are set. */
     @FXML
@@ -68,7 +73,7 @@ public class ResourcePoolScreen implements ClientListener {
                 () -> !isValidStation(stationField.getText()), stationField.textProperty());
         statusBox.disableProperty().bind(noSelection);
         stationField.disableProperty().bind(noSelection);
-        updateButton.disableProperty().bind(noSelection.or(badStation));
+        updateButton.disableProperty().bind(noSelection.or(badStation).or(updating));
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> fillForm(row));
     }
@@ -83,10 +88,15 @@ public class ResourcePoolScreen implements ClientListener {
 
     @FXML
     public void onUpdateStatusClicked() {
+        if (updating.get()) {
+            return;
+        }
         hide(successLabel);
         hide(errorLabel);
+        updating.set(true);
         controller.updateEquipmentStatus(selectedId(), statusBox.getValue(),
-                Integer.parseInt(stationField.getText().strip()));
+                        Integer.parseInt(stationField.getText().strip()))
+                .whenComplete((done, failure) -> FxThread.run(() -> updating.set(false)));
     }
 
     /**

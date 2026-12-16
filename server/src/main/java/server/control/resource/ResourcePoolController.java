@@ -51,19 +51,25 @@ public class ResourcePoolController {
      * pushes the updated item to all clients. The audit log shows which client
      * won the row lock and which was blocked (Task2 B.4).
      *
-     * @param clientName who sent the update, for the audit log
-     * @return NOT_FOUND or CONFLICT if nothing was changed or sent
+     * @param seenVersion the row version the client's update is based on
+     * @param clientName  who sent the update, for the audit log
+     * @return NOT_FOUND, CONFLICT or REFUSED if nothing was changed or sent
      */
     public UpdateResult updateEquipment(int equipmentId, ResourceStatus status, int stationId,
-                                        String clientName) throws SQLException {
-        UpdateResult result = resourceDAO.updateStatus(equipmentId, status, stationId);
+                                        int seenVersion, String clientName) throws SQLException {
+        UpdateResult result = resourceDAO.updateStatus(equipmentId, status, stationId, seenVersion);
         if (result == UpdateResult.NOT_FOUND) {
             auditLog.log(LogType.INFO, "UPDATE Equipment " + equipmentId + ": no such item");
             return result;
         }
         if (result == UpdateResult.CONFLICT) {
             auditLog.log(LogType.BLOCKED, equipmentId + ": " + clientName
-                    + " blocked, no longer available -> conflict, rolled back");
+                    + " blocked, another client changed it first -> conflict, rolled back");
+            return result;
+        }
+        if (result == UpdateResult.REFUSED) {
+            auditLog.log(LogType.INFO, equipmentId + ": " + clientName
+                    + " refused, only an Available item can be reserved");
             return result;
         }
         auditLog.log(LogType.LOCK, equipmentId + ": " + clientName + " won the lock (SELECT ... FOR UPDATE)");

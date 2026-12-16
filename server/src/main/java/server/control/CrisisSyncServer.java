@@ -1,7 +1,6 @@
 package server.control;
 
-import common.entity.resource.Resource;
-import common.entity.resource.ResourceStatus;
+import common.entity.resource.Equipment;
 import common.protocol.MessageType;
 import ocsf.server.ConnectionToClient;
 import ocsfplus.protocol.MessageEnvelope;
@@ -56,8 +55,9 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
 
     private void registerHandlers() {
         registerHandler(MessageType.LOAD_RESOURCES, this);
+        // The prototype reserves through the update form (Task2 B.3/B.4); MANUAL_RESERVATION
+        // of a task's package (sequence diagram 1) comes with the task tables.
         registerHandler(MessageType.UPDATE_EQUIPMENT_STATUS, this);
-        registerHandler(MessageType.MANUAL_RESERVATION, this);
     }
 
     /** Runs on a server thread, in parallel with other clients' requests. */
@@ -82,20 +82,21 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
             Boolean availableOnly = request.getPayload() instanceof Boolean b ? b : Boolean.FALSE;
             return MessageEnvelope.ok(request, new ArrayList<>(pool.findResources(availableOnly)));
         }
-        boolean reserve = request.isAction(MessageType.MANUAL_RESERVATION);
-        if (reserve || request.isAction(MessageType.UPDATE_EQUIPMENT_STATUS)) {
-            if (!(request.getPayload() instanceof Resource edited) || edited.getStation() == null) {
-                return MessageEnvelope.badRequest(request, "Expected the equipment, with its station, as payload");
+        if (request.isAction(MessageType.UPDATE_EQUIPMENT_STATUS)) {
+            if (!(request.getPayload() instanceof Equipment edited) || edited.getStation() == null
+                    || edited.getStatus() == null) {
+                return MessageEnvelope.badRequest(request, "Expected the equipment, with its status and station");
             }
-            // A reservation always sets RESERVED, whatever status the client sent.
-            ResourceStatus status = reserve ? ResourceStatus.RESERVED : edited.getStatus();
-            UpdateResult result = pool.updateEquipment(edited.getResourceId(), status,
-                    edited.getStation().getStationId(), nameOf(client));
+            int id = edited.getResourceId();
+            UpdateResult result = pool.updateEquipment(id, edited.getStatus(),
+                    edited.getStation().getStationId(), edited.getVersion(), nameOf(client));
             return switch (result) {
                 case UPDATED -> MessageEnvelope.ok(request, null);
-                case NOT_FOUND -> MessageEnvelope.notFound(request, "No equipment " + edited.getResourceId());
-                case CONFLICT -> MessageEnvelope.conflict(request, "Equipment " + edited.getResourceId()
-                        + " cannot be reserved: it is no longer available.");
+                case NOT_FOUND -> MessageEnvelope.notFound(request, "No equipment " + id);
+                case CONFLICT -> MessageEnvelope.conflict(request, "Equipment " + id
+                        + " was changed by another client before your update, so your update was not saved.");
+                case REFUSED -> MessageEnvelope.badRequest(request, "Equipment " + id
+                        + " is not Available and cannot be reserved.");
             };
         }
         return MessageEnvelope.badRequest(request, "Unsupported action " + request.getAction());

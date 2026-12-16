@@ -137,17 +137,32 @@ class CrisisSyncServerTest {
     }
 
     @Test
-    void reservingAnItemThatIsAlreadyReservedIsAConflictAndNotPushed() throws Exception {
-        EnhancedClient writer = connect();
+    void updateBasedOnAnOldRowIsAConflictAndNotPushed() throws Exception {
+        EnhancedClient first = connect();
+        EnhancedClient second = connect();
+        assertEquals(ResponseStatus.OK, send(first, MessageType.UPDATE_EQUIPMENT_STATUS,
+                edited(102, ResourceStatus.OUT_OF_SERVICE, 2)).getStatus());
 
-        // 102 is already Reserved.
-        MessageEnvelope response = send(writer, MessageType.UPDATE_EQUIPMENT_STATUS,
-                edited(102, ResourceStatus.RESERVED, 3));
+        // Still based on version 1, which the first update replaced.
+        MessageEnvelope response = send(second, MessageType.UPDATE_EQUIPMENT_STATUS,
+                edited(102, ResourceStatus.AVAILABLE, 3));
 
         assertEquals(ResponseStatus.CONFLICT, response.getStatus());
         assertTrue(response.getErrorMessage().contains("102"));
         assertTrue(monitor.has(LogType.BLOCKED, "102"));
-        assertFalse(monitor.has(LogType.BROADCAST, "102"));
+        assertEquals(1, linesOf(LogType.BROADCAST, "102"));
+    }
+
+    @Test
+    void reservingAnOutOfServiceItemIsABadRequestNotAConflict() throws Exception {
+        // 103 is OutOfService.
+        MessageEnvelope response = send(connect(), MessageType.UPDATE_EQUIPMENT_STATUS,
+                edited(103, ResourceStatus.RESERVED, 2));
+
+        assertEquals(ResponseStatus.BAD_REQUEST, response.getStatus());
+        assertTrue(response.getErrorMessage().contains("not Available"));
+        assertFalse(monitor.has(LogType.BLOCKED, "103"));
+        assertFalse(monitor.has(LogType.BROADCAST, "103"));
     }
 
     @Test
@@ -173,30 +188,16 @@ class CrisisSyncServerTest {
         CompletableFuture<MessageEnvelope> pushed = new CompletableFuture<>();
         other.onPush(MessageType.RESOURCE_UPDATED, pushed::complete);
 
-        MessageEnvelope response = send(dispatcher, MessageType.MANUAL_RESERVATION,
-                edited(101, ResourceStatus.AVAILABLE, 2));
+        MessageEnvelope response = send(dispatcher, MessageType.UPDATE_EQUIPMENT_STATUS,
+                edited(101, ResourceStatus.RESERVED, 2));
 
         assertEquals(ResponseStatus.OK, response.getStatus());
-        // The server reserves, whatever status the client sent.
         assertEquals(List.of(new FakeResourceDAO.UpdateCall(101, ResourceStatus.RESERVED, 2)), dao.updates);
-        Resource item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Resource.class);
-        assertEquals(101, item.getResourceId());
+        Equipment item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Equipment.class);
         assertEquals(ResourceStatus.RESERVED, item.getStatus());
-        assertTrue(monitor.has(LogType.REQUEST, "MANUAL_RESERVATION"));
+        assertEquals(2, item.getVersion());
         assertTrue(monitor.has(LogType.LOCK, "101"));
         assertTrue(monitor.has(LogType.BROADCAST, "101"));
-    }
-
-    @Test
-    void reservingAnItemThatIsAlreadyReservedIsBlocked() throws Exception {
-        // 102 is already Reserved.
-        MessageEnvelope response = send(connect(), MessageType.MANUAL_RESERVATION,
-                edited(102, ResourceStatus.RESERVED, 3));
-
-        assertEquals(ResponseStatus.CONFLICT, response.getStatus());
-        assertTrue(response.getErrorMessage().contains("102"));
-        assertTrue(monitor.has(LogType.BLOCKED, "102"));
-        assertFalse(monitor.has(LogType.BROADCAST, "102"));
     }
 
     /**
@@ -214,7 +215,7 @@ class CrisisSyncServerTest {
             replies.add(CompletableFuture.supplyAsync(() -> {
                 try {
                     start.await();
-                    return send(dispatcher, MessageType.MANUAL_RESERVATION, item);
+                    return send(dispatcher, MessageType.UPDATE_EQUIPMENT_STATUS, item);
                 } catch (Exception e) {
                     throw new IllegalStateException(e);
                 }
@@ -230,14 +231,6 @@ class CrisisSyncServerTest {
         assertEquals(2, statuses.stream().filter(s -> s == ResponseStatus.CONFLICT).count());
         assertEquals(1, linesOf(LogType.LOCK, "101"));
         assertEquals(2, linesOf(LogType.BLOCKED, "101"));
-    }
-
-    @Test
-    void reservationWithoutEquipmentPayloadIsABadRequest() throws Exception {
-        MessageEnvelope response = send(connect(), MessageType.MANUAL_RESERVATION, "101");
-
-        assertEquals(ResponseStatus.BAD_REQUEST, response.getStatus());
-        assertTrue(dao.updates.isEmpty());
     }
 
     private long linesOf(LogType type, String text) {
