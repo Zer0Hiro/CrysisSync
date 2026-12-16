@@ -339,6 +339,8 @@ package "ocsfplus" {
     + onPush(action : Enum, listener : Consumer<MessageEnvelope>) : void
     + setOnDisconnected(callback : Consumer<String>) : void
     # handleMessageFromServer(msg : Object) : void
+    # connectionClosed() : void
+    # connectionException(exception : Exception) : void
   }
 
   ' Serializable: OCSF sends it with ObjectOutputStream.
@@ -429,6 +431,7 @@ package "client.boundary" {
 
   class ClientApp <<boundary>> {
     + start(stage : Stage) : void
+    + stop() : void
   }
 
   class LoginScreen <<boundary>> {
@@ -511,14 +514,15 @@ package "client.control" {
   }
 
   abstract class ClientController <<control>> {
+    + addListener(listener : ClientListener) : void
+    # notifyResponse(response : Object) : void
+    # notifyError(message : String) : void
     # sendRequest(type : MessageType, payload : Serializable) : void
     + subscribe(type : MessageType) : void
     + {abstract} handleResponse(response : MessageEnvelope) : void
   }
 
   class CrisisSyncClient <<control>> {
-    # connectionClosed() : void
-    # connectionException(exception : Exception) : void
   }
 
   class LoginClientController <<control>> {
@@ -586,6 +590,7 @@ package "server.boundary" {
 
   class ServerApp <<boundary>> {
     + start(stage : Stage) : void
+    + stop() : void
   }
 
   class ServerMonitorScreen <<boundary>> {
@@ -621,7 +626,6 @@ package "server.control" {
     + broadcast(msg : MessageEnvelope) : void
     + sendToRole(msg : MessageEnvelope, role : UserRole) : void
     + handle(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
-    + setResourcePoolController(controller : ResourcePoolController) : void
     - registerHandlers() : void
     - route(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope
     - authorize(request : MessageEnvelope, client : ConnectionToClient) : boolean
@@ -876,6 +880,7 @@ FieldScreen "1" -- "1" FieldClientController : uses
 ResourcePoolScreen "1" -- "1" ResourcePoolClientController : uses
 AdminScreen "1" -- "1" AdminClientController : uses
 ReportsScreen "1" -- "1" ReportClientController : uses
+ClientApp "1" -- "0..1" CrisisSyncClient : holds
 
 ' =====================================================================
 ' Relationships - Observer: every screen implements ClientListener
@@ -931,11 +936,10 @@ CrisisSyncServer "1" -- "0..1" ServerMonitorListener : reports clients to
 ' =====================================================================
 ' Relationships - server boundary <-> server control
 ' =====================================================================
+ServerApp "1" -- "0..1" CrisisSyncServer : starts and stops
 MonthlyReportScheduler "1" -- "1" ReportController : triggers
 SettlementService <|-- MockSettlementAdapter
 ServerMonitorListener <|-- ServerMonitorScreen
-ServerMonitorListener +-- ClientStatus
-ResourceDAO +-- UpdateResult
 AuditLogController "1" -- "0..1" ServerMonitorListener : notifies
 
 ' =====================================================================
