@@ -131,7 +131,12 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
     }
 
     @Override
-    protected void serverStopped() {
+    protected void onListeningError(Throwable error) {
+        monitor.appendLog(LogType.INFO, "Connection error (" + error + "), listening again");
+    }
+
+    @Override
+    protected void onServerStopped() {
         monitor.appendLog(LogType.INFO, "Server stopped listening");
     }
 

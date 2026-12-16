@@ -4,6 +4,7 @@ import ocsfplus.protocol.MessageEnvelope;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,11 +16,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * - ClientSessionManager for Unicast, Group (Multicast), Broadcast, and automatic disconnect cleanup.
  * - Clean lifecycle hooks (onClientConnected / onClientDisconnected) for domain subclasses.
  * - Exception boundary so one malformed request never crashes the server.
+ * - Keeps listening when one connection fails before the OCSF handshake (CS-77).
  */
 public abstract class EnhancedServer extends AbstractServer {
 
     private final Map<String, RequestHandler> handlers = new ConcurrentHashMap<>();
     private final ClientSessionManager sessionManager = new ClientSessionManager();
+
+    /** Wait before listening again, so a failure that repeats at once cannot spin the CPU. */
+    private static final long RELISTEN_DELAY_MS = 100;
+
+    /** Set when the accept loop died from an error, cleared by close(). */
+    private volatile boolean relistenPending;
 
     public EnhancedServer(int port) {
         super(port);
@@ -41,6 +49,59 @@ public abstract class EnhancedServer extends AbstractServer {
 
     /** Optional hook for domain subclasses after a client is disconnected and cleaned up. */
     protected void onClientDisconnected(String clientId, ConnectionToClient client, String reason) {
+    }
+
+    /** Optional hook: a connection failed or the accept loop broke. The server listens again unless closed. */
+    protected void onListeningError(Throwable error) {
+    }
+
+    /** Optional hook for domain subclasses after the server stops listening for good. */
+    protected void onServerStopped() {
+    }
+
+    /*
+     * AbstractServer.run() ends its accept loop on any IOException, including the one
+     * ConnectionToClient throws when a client closes before sending the stream header.
+     * The server socket stays open, so connections queue up and nobody accepts them.
+     * We may not change AbstractServer, so we start a new accept loop from its hooks.
+     */
+    @Override
+    protected final void listeningException(Throwable exception) {
+        relistenPending = true;
+        onListeningError(exception);
+    }
+
+    @Override
+    protected final void serverStopped() {
+        if (relistenPending && relisten()) {
+            return;
+        }
+        onServerStopped();
+    }
+
+    @Override
+    protected final void serverClosed() {
+        relistenPending = false;
+    }
+
+    private boolean relisten() {
+        try {
+            Thread.sleep(RELISTEN_DELAY_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        if (!relistenPending) {
+            return false;
+        }
+        relistenPending = false;
+        try {
+            listen();
+            return true;
+        } catch (IOException e) {
+            onListeningError(e);
+            return false;
+        }
     }
 
     @Override

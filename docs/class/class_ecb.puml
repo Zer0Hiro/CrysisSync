@@ -314,6 +314,8 @@ package "ocsfplus" {
     # registerHandler(action : Enum, handler : RequestHandler) : void
     # onClientConnected(clientId : String, client : ConnectionToClient) : void
     # onClientDisconnected(clientId : String, client : ConnectionToClient, reason : String) : void
+    # onListeningError(error : Throwable) : void
+    # onServerStopped() : void
   }
 
   interface RequestHandler #EEEEEE {
@@ -617,7 +619,8 @@ package "server.control" {
     # onClientConnected(clientId : String, client : ConnectionToClient) : void
     # onClientDisconnected(clientId : String, client : ConnectionToClient, reason : String) : void
     # serverStarted() : void
-    # serverStopped() : void
+    # onListeningError(error : Throwable) : void
+    # onServerStopped() : void
     + broadcast(msg : MessageEnvelope) : void
     + sendToRole(msg : MessageEnvelope, role : UserRole) : void
     + handle(request : MessageEnvelope, client : ConnectionToClient) : MessageEnvelope

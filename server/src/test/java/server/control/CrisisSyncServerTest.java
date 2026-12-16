@@ -103,6 +103,16 @@ class CrisisSyncServerTest {
     }
 
     @Test
+    void connectionClosedBeforeLoginIsLoggedAndClientsStillGetIn() throws Exception {
+        new java.net.Socket("localhost", PORT).close();
+        waitUntil(() -> monitor.has(LogType.INFO, "listening again"), "failed connection logged");
+
+        connect();
+
+        assertFalse(monitor.has(LogType.INFO, "stopped listening"));
+    }
+
+    @Test
     void loadResourcesReturnsThePoolAndLogsRequestAndSelect() throws Exception {
         EnhancedClient client = connect();
 
