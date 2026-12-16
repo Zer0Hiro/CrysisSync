@@ -5,6 +5,7 @@ import common.entity.resource.ResourceStatus;
 import common.entity.resource.Station;
 import common.protocol.MessageType;
 import ocsfplus.protocol.MessageEnvelope;
+import ocsfplus.protocol.ResponseStatus;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -49,18 +50,27 @@ public class ResourcePoolClientController extends ClientController {
     /**
      * One save for status and station (Task2 B.3). The status is one of statusChoices(), as text,
      * so the screen never touches the entity enum. The server sets the update time, and the table
-     * changes when its push arrives.
+     * changes when its push arrives. A saved update is confirmed with a success message.
      */
     public void updateEquipmentStatus(int equipmentId, String status, int stationId) {
         Equipment current = pool.get(equipmentId);
         sendRequest(MessageType.UPDATE_EQUIPMENT_STATUS, new Equipment(equipmentId, current.getType(),
                 statusOf(status), new Station(stationId), current.getEngineHours(),
-                current.getLastStatusUpdate()));
+                current.getLastStatusUpdate()))
+                .thenAccept(reply -> {
+                    if (reply.isOk()) {
+                        notifySuccess("Equipment " + equipmentId + " updated: " + status
+                                + " at station " + stationId + ".");
+                    }
+                });
     }
 
     @Override
     public void handleResponse(MessageEnvelope response) {
-        if (!response.isOk()) {
+        if (response.getStatus() == ResponseStatus.CONFLICT) {
+            // Another client changed the item first (Task2 B.4); its push brings the winning row.
+            notifyConflict(response.getErrorMessage());
+        } else if (!response.isOk()) {
             notifyError(response.getErrorMessage());
         } else if (response.isAction(MessageType.LOAD_RESOURCES)) {
             // The server answers clients in parallel, so a push can overtake this reply.

@@ -7,12 +7,14 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.stage.Modality;
 
 import java.util.List;
 
@@ -20,8 +22,9 @@ import java.util.List;
  * Resource pool screen (class_ecb): controller of ResourcePoolScreen.fxml. The layout is in
  * the FXML (edit it in Scene Builder); this class fills it and handles its events.
  * The equipment table, and under it the form for the selected item: choose a status and a
- * station, then Update saves both (Task2 B.3). A refused update, such as a reservation
- * conflict, shows the server's reason. The success message and conflict alert are CS-25.
+ * station, then Update saves both (Task2 B.3). A saved update shows a green message, a
+ * reservation lost to another client opens the Conflict alert, and any other refusal shows the
+ * server's reason in red. The table follows the server's pushes on its own.
  */
 public class ResourcePoolScreen implements ClientListener {
 
@@ -43,9 +46,11 @@ public class ResourcePoolScreen implements ClientListener {
     @FXML private ComboBox<String> statusBox;
     @FXML private TextField stationField;
     @FXML private Button updateButton;
+    @FXML private Label successLabel;
     @FXML private Label errorLabel;
 
     private ResourcePoolClientController controller;
+    private Alert conflictAlert;
 
     /** Called by FXMLLoader once the @FXML fields are set. */
     @FXML
@@ -78,7 +83,8 @@ public class ResourcePoolScreen implements ClientListener {
 
     @FXML
     public void onUpdateStatusClicked() {
-        clearError();
+        hide(successLabel);
+        hide(errorLabel);
         controller.updateEquipmentStatus(selectedId(), statusBox.getValue(),
                 Integer.parseInt(stationField.getText().strip()));
     }
@@ -120,9 +126,40 @@ public class ResourcePoolScreen implements ClientListener {
     @Override
     public void showError(String message) {
         FxThread.run(() -> {
-            errorLabel.setText(message);
-            errorLabel.setVisible(true);
-            errorLabel.setManaged(true);
+            hide(successLabel);
+            show(errorLabel, message);
+        });
+    }
+
+    @Override
+    public void showSuccess(String message) {
+        FxThread.run(() -> {
+            hide(errorLabel);
+            show(successLabel, message);
+        });
+    }
+
+    /**
+     * Opens the Conflict alert, or updates the one already open. It does not block the screen,
+     * so the table keeps following the pushes and shows the winner's row behind it.
+     */
+    @Override
+    public void showConflict(String message) {
+        FxThread.run(() -> {
+            hide(successLabel);
+            if (conflictAlert == null) {
+                conflictAlert = new Alert(Alert.AlertType.WARNING);
+                conflictAlert.setTitle("Conflict");
+                conflictAlert.setHeaderText("Another client updated this item first");
+                conflictAlert.initModality(Modality.NONE);
+                if (table.getScene() != null) {
+                    conflictAlert.initOwner(table.getScene().getWindow());
+                }
+            }
+            conflictAlert.setContentText(message);
+            if (!conflictAlert.isShowing()) {
+                conflictAlert.show();
+            }
         });
     }
 
@@ -140,10 +177,16 @@ public class ResourcePoolScreen implements ClientListener {
         return Integer.parseInt(table.getSelectionModel().getSelectedItem().get(ID));
     }
 
-    private void clearError() {
-        errorLabel.setText("");
-        errorLabel.setVisible(false);
-        errorLabel.setManaged(false);
+    private static void show(Label label, String message) {
+        label.setText(message);
+        label.setVisible(true);
+        label.setManaged(true);
+    }
+
+    private static void hide(Label label) {
+        label.setText("");
+        label.setVisible(false);
+        label.setManaged(false);
     }
 
     private static boolean isValidStation(String station) {

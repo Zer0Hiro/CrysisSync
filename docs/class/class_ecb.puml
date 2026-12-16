@@ -509,6 +509,8 @@ package "client.control" {
   interface ClientListener <<control>> {
     + onServerResponse(response : Object) : void
     + showError(message : String) : void
+    + showSuccess(message : String) : void
+    + showConflict(message : String) : void
   }
 
   abstract class ClientController <<control>> {

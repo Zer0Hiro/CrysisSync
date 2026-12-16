@@ -5,6 +5,7 @@ import ocsfplus.protocol.MessageEnvelope;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -32,9 +33,12 @@ public abstract class ClientController {
         listeners.add(listener);
     }
 
-    /** Sends one request. The reply reaches handleResponse, usually on the network thread. */
-    protected void sendRequest(MessageType type, Serializable payload) {
-        client.sendRequest(type, payload).whenComplete((response, failure) -> {
+    /**
+     * Sends one request. The reply reaches handleResponse, usually on the network thread, and
+     * then completes the returned future. A lost connection completes it exceptionally.
+     */
+    protected CompletableFuture<MessageEnvelope> sendRequest(MessageType type, Serializable payload) {
+        return client.sendRequest(type, payload).whenComplete((response, failure) -> {
             if (failure != null) {
                 notifyError("Cannot reach the server.");
             } else {
@@ -56,5 +60,13 @@ public abstract class ClientController {
 
     protected void notifyError(String message) {
         listeners.forEach(listener -> listener.showError(message));
+    }
+
+    protected void notifySuccess(String message) {
+        listeners.forEach(listener -> listener.showSuccess(message));
+    }
+
+    protected void notifyConflict(String message) {
+        listeners.forEach(listener -> listener.showConflict(message));
     }
 }

@@ -7,15 +7,20 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.stage.Window;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +45,7 @@ class ResourcePoolScreenTest {
     private ComboBox<String> statusBox;
     private TextField stationField;
     private Button updateButton;
+    private Label successLabel;
     private Label errorLabel;
 
     @BeforeAll
@@ -51,6 +57,8 @@ class ResourcePoolScreenTest {
         } catch (Throwable noDisplay) {
             assumeTrue(false, "JavaFX toolkit unavailable: " + noDisplay);
         }
+        // Closing the Conflict alert closes the only window; JavaFX must keep running for the next test.
+        Platform.setImplicitExit(false);
     }
 
     @SuppressWarnings("unchecked")
@@ -66,7 +74,16 @@ class ResourcePoolScreenTest {
             statusBox = (ComboBox<String>) root.lookup(".combo-box");
             stationField = (TextField) root.lookup(".text-field");
             updateButton = (Button) root.lookup(".button");
+            successLabel = (Label) root.lookup(".success");
             errorLabel = (Label) root.lookup(".danger");
+            return null;
+        });
+    }
+
+    @AfterEach
+    void closeConflictAlert() throws Exception {
+        callFx(() -> {
+            conflictAlertWindow().ifPresent(Window::hide);
             return null;
         });
     }
@@ -262,11 +279,12 @@ class ResourcePoolScreenTest {
     }
 
     /**
-     * Description: the race of Task2 B.4. The client that loses keeps seeing why, also after the
-     *              winner's update arrives.
+     * Description: the race of Task2 B.4. The client that loses gets the Conflict alert, which stays
+     *              open after the winner's update arrives.
      * Input: select row 101, choose "Reserved", type station "3"; another client reserves 101 for
      *        station 2; press Update; then the winner's push arrives.
-     * Expected: the conflict reason is visible, and row 101 and the form show Reserved at station 2.
+     * Expected: an open Conflict alert with the server's reason, no red or green line, and row 101
+     *           and the form show Reserved at station 2.
      */
     @Test
     void theLoserOfARaceSeesTheConflictAndTheWinnersRow() throws Exception {
@@ -279,12 +297,53 @@ class ResourcePoolScreenTest {
             winnersPush.run();
             return null;
         });
-        assertTrue(callFx(errorLabel::isVisible));
+        DialogPane alert = callFx(() -> conflictAlertWindow().map(w -> (DialogPane) w.getScene().getRoot()))
+                .orElseThrow(() -> new AssertionError("no Conflict alert is open"));
         assertEquals("Equipment 101 cannot be reserved: it is no longer available.",
-                callFx(errorLabel::getText));
+                callFx(alert::getContentText));
+        assertFalse(callFx(errorLabel::isVisible));
+        assertFalse(callFx(successLabel::isVisible));
         assertEquals(List.of("101", "Ambulance", "Reserved", "2", "420", SEEDED), cells(0));
         assertEquals("Reserved", callFx(statusBox::getValue));
         assertEquals("2", callFx(stationField::getText));
+    }
+
+    /**
+     * Description: a saved update shows the green confirmation, and the next Update clears it.
+     * Input: select row 101, choose "Reserved", type station "7", press Update; then press Update again
+     *        with the server set to refuse.
+     * Expected: first the green line "Equipment 101 updated: Reserved at station 7.", then only the
+     *           red line with the refusal.
+     */
+    @Test
+    void savedUpdateShowsAGreenConfirmation() throws Exception {
+        select(0);
+        callFx(() -> {
+            statusBox.setValue("Reserved");
+            stationField.setText("7");
+            updateButton.fire();
+            return null;
+        });
+        assertTrue(callFx(successLabel::isVisible));
+        assertEquals("Equipment 101 updated: Reserved at station 7.", callFx(successLabel::getText));
+        assertFalse(callFx(errorLabel::isVisible));
+
+        server.refuse("Server unavailable");
+        callFx(() -> {
+            updateButton.fire();
+            return null;
+        });
+        assertFalse(callFx(successLabel::isVisible));
+        assertEquals("Server unavailable", callFx(errorLabel::getText));
+    }
+
+    /** The open Conflict alert: a showing window whose content is a dialog. */
+    private static Optional<Window> conflictAlertWindow() {
+        return Window.getWindows().stream()
+                .filter(Window::isShowing)
+                .filter(w -> Objects.nonNull(w.getScene()))
+                .filter(w -> w.getScene().getRoot() instanceof DialogPane)
+                .findFirst();
     }
 
     private List<String> cells(int row) throws Exception {
