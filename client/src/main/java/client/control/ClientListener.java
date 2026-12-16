@@ -9,4 +9,13 @@ public interface ClientListener {
     void onServerResponse(Object response);
 
     void showError(String message);
+
+    /** A request was carried out. Screens with no success message can leave this out. */
+    default void showSuccess(String message) {
+    }
+
+    /** The server refused a request because another client changed the item first. */
+    default void showConflict(String message) {
+        showError(message);
+    }
 }

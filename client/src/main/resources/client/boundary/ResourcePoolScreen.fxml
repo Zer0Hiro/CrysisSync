@@ -48,6 +48,7 @@
                 <TextField fx:id="stationField" promptText="Station number"/>
                 <Button fx:id="updateButton" text="Update" onAction="#onUpdateStatusClicked"/>
             </HBox>
+            <Label fx:id="successLabel" styleClass="success" wrapText="true" managed="false" visible="false"/>
             <Label fx:id="errorLabel" styleClass="danger" wrapText="true" managed="false" visible="false"/>
         </VBox>
     </bottom>

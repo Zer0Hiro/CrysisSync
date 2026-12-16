@@ -23,6 +23,8 @@ class ResourcePoolClientControllerTest {
     private ResourcePoolClientController controller;
     private final List<List<?>> responses = new ArrayList<>();
     private final List<String> errors = new ArrayList<>();
+    private final List<String> successes = new ArrayList<>();
+    private final List<String> conflicts = new ArrayList<>();
 
     @BeforeEach
     void createController() {
@@ -37,6 +39,16 @@ class ResourcePoolClientControllerTest {
             @Override
             public void showError(String message) {
                 errors.add(message);
+            }
+
+            @Override
+            public void showSuccess(String message) {
+                successes.add(message);
+            }
+
+            @Override
+            public void showConflict(String message) {
+                conflicts.add(message);
             }
         });
     }
@@ -153,6 +165,50 @@ class ResourcePoolClientControllerTest {
         controller.updateEquipmentStatus(101, "Reserved", 4);
         assertEquals(List.of("No equipment 101"), errors);
         assertEquals(1, responses.size());
+        assertTrue(successes.isEmpty());
+        assertTrue(conflicts.isEmpty());
+    }
+
+    /**
+     * Description: a saved update is confirmed with a success message (Task2 B.3).
+     * Input: loadPool(), then updateEquipmentStatus(101, "Reserved", 4).
+     * Expected: the one message "Equipment 101 updated: Reserved at station 4.", and no error.
+     */
+    @Test
+    void savedUpdateIsConfirmed() {
+        controller.loadPool();
+        controller.updateEquipmentStatus(101, "Reserved", 4);
+        assertEquals(List.of("Equipment 101 updated: Reserved at station 4."), successes);
+        assertTrue(errors.isEmpty());
+    }
+
+    /**
+     * Description: a reservation lost to another client is a conflict, not an ordinary error (Task2 B.4).
+     * Input: loadPool(), another client reserves 101 for station 2, then updateEquipmentStatus(101, "Reserved", 3).
+     * Expected: the server's reason as a conflict, and no success message or error.
+     */
+    @Test
+    void lostReservationIsAConflict() {
+        controller.loadPool();
+        server.reservedElsewhere(101, 2);
+        controller.updateEquipmentStatus(101, "Reserved", 3);
+        assertEquals(List.of("Equipment 101 cannot be reserved: it is no longer available."), conflicts);
+        assertTrue(successes.isEmpty());
+        assertTrue(errors.isEmpty());
+    }
+
+    /**
+     * Description: a lost connection during an update is an error, never a success.
+     * Input: loadPool(), the connection set offline, then updateEquipmentStatus(101, "Reserved", 4).
+     * Expected: the error "Cannot reach the server." and no success message.
+     */
+    @Test
+    void lostConnectionDuringUpdateIsNotASuccess() {
+        controller.loadPool();
+        server.goOffline();
+        controller.updateEquipmentStatus(101, "Reserved", 4);
+        assertEquals(List.of("Cannot reach the server."), errors);
+        assertTrue(successes.isEmpty());
     }
 
     /**
