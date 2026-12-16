@@ -15,17 +15,12 @@ and PRs carry the same key.
 
 ## Roles and areas of responsibility
 
-- **Product Owner (Tomer):** owns the product backlog and its priorities, accepts finished work at the end of each
-  sprint.
-- **Scrum Master (Dima):** manages the backlog and cycles in Linear, runs planning and retrospective meetings, removes
-  blockers. Tasks are split together at the planning meeting.
-- **OCSF / Broadcast (Tomer):** client–server message protocol, the client and server classes extending
-  `AbstractClient` / `AbstractServer`, broadcasting updates to all clients.
-- **Server / Concurrency (Dima):** server-side business logic in the controllers and the race-condition prevention
-  mechanism. Or helps on backend tasks.
+- **Product Owner (Tomer):** owns the product backlog and its priorities, accepts finished work at the end of each sprint.
+- **Scrum Master (Dima):** manages the backlog and cycles in Linear, runs planning and retrospective meetings, removes blockers. Tasks are split together at the planning meeting.
+- **OCSF / Broadcast (Tomer):** client–server message protocol, the client and server classes extending `AbstractClient` / `AbstractServer`, broadcasting updates to all clients.
+- **Server / Concurrency (Dima):** server-side business logic in the controllers and the race-condition prevention mechanism. Or helps on backend tasks.
 - **Database (Or):** MySQL schema and setup script, `DBConnector` and the DAO layer (`PreparedStatement` queries).
-- **Client UI / JavaFX (Jacob):** JavaFX screens on the client and server side (Boundary layer). Itay helps on frontend
-  tasks.
+- **Client UI / JavaFX (Jacob):** JavaFX screens on the client and server side (Boundary layer). Itay helps on frontend tasks.
 - **QA / UML (Itay):** test scenarios, PR review before merge, ECB compliance and UML syntax checks.
 - **Git (Dima):** branch structure, PR template, keeping `master` healthy.
 - **Submissions (Jacob):** collects deliverables, checks file names and format, submits on Moodle.
@@ -44,7 +39,7 @@ not listed separately, so hours are not counted twice.
 Activity diagram.
 
 | Issue | Task                                                          | Est. hours | Owner | Status |
-|-------|---------------------------------------------------------------|------------|-------|--------|
+| ----- | ------------------------------------------------------------- | ---------- | ----- | ------ |
 | CS-54 | Set up Linear and Discord tooling                             | 6          | Dima  | Done   |
 | CS-55 | Move Linear/Discord tooling out of the project repo           | 2          | Dima  | Done   |
 | CS-10 | SPRINT_BACKLOG.md: roles, area owners and product backlog     | 4          | Dima  | Done   |
@@ -57,7 +52,7 @@ Activity diagram.
 diagram.
 
 | Issue | Task                                                                   | Est. hours | Owner | Status |
-|-------|------------------------------------------------------------------------|------------|-------|--------|
+| ----- | ---------------------------------------------------------------------- | ---------- | ----- | ------ |
 | CS-11 | ECB Class diagram: stereotypes, attributes, methods and enums          | 8          | Tomer | Done   |
 | CS-12 | ECB Class diagram: OCSF, JavaFX and JDBC/DAO layers                    | 6          | Dima  | Done   |
 | CS-13 | Design pattern (not Singleton) in the model with a visible Note        | 3          | Dima  | Done   |
@@ -72,7 +67,7 @@ diagram.
 and refactor to OCSF+ as the base of the server.
 
 | Issue | Task                                                              | Est. hours | Owner | Status |
-|-------|-------------------------------------------------------------------|------------|-------|--------|
+| ----- | ----------------------------------------------------------------- | ---------- | ----- | ------ |
 | CS-14 | Sequence diagram 1: Reserve resource package incl. race condition | 6          | Itay  | Done   |
 | CS-15 | Sequence diagram 2: Produce and view SLA reports                  | 5          | Itay  | Done   |
 | CS-16 | Cross-check sequence diagrams against the Class diagram           | 3          | Itay  | Done   |
