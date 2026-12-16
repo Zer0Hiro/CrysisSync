@@ -32,6 +32,7 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
     private static final String HOST_KEY = "host";
 
     private final ServerMonitorListener monitor;
+    // volatile: set by ServerApp's thread, read by the threads that handle client requests.
     private volatile ResourcePoolController resourcePool;
 
     /**
@@ -59,6 +60,7 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
         registerHandler(MessageType.MANUAL_RESERVATION, this);
     }
 
+    /** Runs on a server thread, in parallel with other clients' requests. */
     @Override
     public MessageEnvelope handle(MessageEnvelope request, ConnectionToClient client) {
         monitor.appendLog(LogType.REQUEST, nameOf(client) + ": " + request.getAction());
@@ -71,6 +73,7 @@ public final class CrisisSyncServer extends EnhancedServer implements RequestHan
     }
 
     private MessageEnvelope route(MessageEnvelope request, ConnectionToClient client) throws SQLException {
+        // Read the volatile field once, so the whole request uses the same controller.
         ResourcePoolController pool = resourcePool;
         if (pool == null) {
             return MessageEnvelope.error(request, "Server is not ready");

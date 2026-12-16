@@ -133,6 +133,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
     /** Appends one line to the log, stamped with the current time. */
     @Override
     public void appendLog(LogType type, String entry) {
+        // Time taken here, when the event happens, not when the JavaFX thread gets to it.
         LogEntry line = new LogEntry(LocalTime.now().format(TIME), type, entry);
         FxThread.run(() -> {
             log.add(line);
@@ -172,6 +173,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
         @Override
         protected void updateItem(ClientStatus value, boolean empty) {
             super.updateItem(value, empty);
+            // JavaFX reuses cells for other rows, so the previous row's colour is removed first.
             badge.getStyleClass().removeAll(Styles.SUCCESS, Styles.DANGER);
             if (empty || value == null) {
                 setGraphic(null);
