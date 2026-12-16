@@ -48,10 +48,10 @@ else ([yes])
 
   |ResourceAllocationController|
   repeat
-    :Begin one SQL transaction;\nlock and verify all selected resources;
+    :Begin one SQL transaction;\nread status and version of all selected resources;
 
-    if (All locked resources Available?) then ([yes])
-      :Mark every package resource Reserved;\ntransition task Ready to Active;\ncommit and respond within 1.5 s (REQ-01, REQ-14, REQ-18);
+    if (All selected resources Available\nand unchanged when updated?) then ([yes])
+      :Mark every package resource Reserved\n(UPDATE ... WHERE version = read version);\ntransition task Ready to Active;\ncommit and respond within 1.5 s (REQ-01, REQ-14, REQ-18);
     else ([no (conflict)])
       :Rollback transaction;\nreserve no resources (REQ-02);
       if (Automatic Allocation?) then ([yes])

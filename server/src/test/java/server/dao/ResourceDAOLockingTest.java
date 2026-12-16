@@ -24,12 +24,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * ResourceDAO's row lock against a real MySQL (Task2 B.4). Needs the crisissync_proto
+ * ResourceDAO's optimistic locking against a real MySQL (Task2 B.4). Needs the crisissync_proto
  * schema (sql/crisissync_proto.sql) and server/db.properties; skipped without them.
  * Uses item 101 and puts it back to Available at station 1 afterwards.
  */
@@ -98,39 +97,17 @@ class ResourceDAOLockingTest {
     }
 
     /**
-     * Description: while another transaction holds the row lock, updateStatus waits, then
-     * sees the status that transaction committed.
-     * Expected: the update is still waiting after 1 second; after the other commit it
-     * returns CONFLICT and the row keeps the other transaction's station.
+     * Description: another client saves a change first, then this client updates with the
+     * version it read before that change (optimistic locking).
+     * Expected: CONFLICT, and the row keeps the other client's station.
      */
     @Test
-    void secondRequestWaitsForTheLockThenSeesTheCommittedStatus() throws Exception {
-        ExecutorService pool = Executors.newSingleThreadExecutor();
+    void updateWithAnOldVersionIsAConflictAndChangesNothing() throws Exception {
         int seen = Integer.parseInt(read("version"));
-        try (Connection holder = connector.openConnection()) {
-            holder.setAutoCommit(false);
-            try (PreparedStatement lock = holder.prepareStatement(
-                    "SELECT status FROM Equipment WHERE equipment_id = ? FOR UPDATE")) {
-                lock.setInt(1, ITEM);
-                lock.executeQuery().close();
-            }
+        assertEquals(UpdateResult.UPDATED, dao.updateStatus(ITEM, ResourceStatus.RESERVED, 2, seen));
 
-            Future<UpdateResult> waiting = pool.submit(() -> dao.updateStatus(ITEM, ResourceStatus.RESERVED, 3, seen));
-            Thread.sleep(1000);
-            assertFalse(waiting.isDone(), "updateStatus did not wait for the row lock");
-
-            try (PreparedStatement reserve = holder.prepareStatement(
-                    "UPDATE Equipment SET status = 'Reserved', current_station_id = 2, version = version + 1 "
-                    + "WHERE equipment_id = ?")) {
-                reserve.setInt(1, ITEM);
-                reserve.executeUpdate();
-            }
-            holder.commit();
-
-            assertEquals(UpdateResult.CONFLICT, waiting.get(10, TimeUnit.SECONDS));
-        } finally {
-            pool.shutdown();
-        }
+        assertEquals(UpdateResult.CONFLICT, dao.updateStatus(ITEM, ResourceStatus.AVAILABLE, 3, seen));
+        assertEquals("Reserved", read("status"));
         assertEquals("2", read("current_station_id"));
     }
 

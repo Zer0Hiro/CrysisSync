@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter;
  * Server monitor screen (Task 2, Part B.3): controller of ServerMonitorScreen.fxml.
  * The layout is in the FXML (edit it in Scene Builder); this class fills it:
  * live table of the connected clients (IP, host name, status) and the log of
- * every reservation/update request, which client got the lock and which were blocked.
+ * every reservation/update request, which client won and which were blocked.
  * Public methods are safe to call from any thread (OCSF runs on its own threads).
  */
 public class ServerMonitorScreen implements ServerMonitorListener {
@@ -153,7 +153,7 @@ public class ServerMonitorScreen implements ServerMonitorListener {
             case REQUEST -> Styles.ACCENT;
             case SELECT -> Styles.TEXT_SUBTLE;
             case UPDATE -> Styles.WARNING;
-            case LOCK -> Styles.SUCCESS;
+            case WON -> Styles.SUCCESS;
             case BLOCKED -> Styles.DANGER;
             case BROADCAST -> Styles.TEXT;
             case INFO -> Styles.TEXT_MUTED;

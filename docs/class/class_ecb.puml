@@ -11,9 +11,10 @@
 '   - The only arrow is generalization (<|--). Associations: --, o--, *--.
 '   - No trivial operations (empty constructors, getters, setters).
 '   - Boundary classes show only their operations (no JavaFX widget fields).
-'   - Concurrency: pessimistic locking (SELECT ... FOR UPDATE inside one
-'     JDBC transaction in ResourceDAO), plus the row version the client last
-'     saw, checked under the lock (Equipment.version, seenVersion).
+'   - Concurrency: optimistic locking in ResourceDAO. An UPDATE only changes
+'     a row whose version is still the one that was read (UPDATE ... WHERE
+'     version = ?); 0 rows changed means another client was first: conflict
+'     (Equipment.version, seenVersion).
 '   - ClientApp / ServerApp are the entry points. They sit in the client /
 '     server root packages, outside the ECB layers, and have no ECB stereotype.
 '   - Packages follow package.puml: common.entity and server.control are
@@ -781,7 +782,7 @@ package "server.control" {
       REQUEST
       SELECT
       UPDATE
-      LOCK
+      WON
       BLOCKED
       BROADCAST
       INFO
@@ -988,7 +989,7 @@ ReportGenerator <|-- UtilizationReportGenerator
 ' Relationships - server control <-> DAO
 ' =====================================================================
 AuthenticationController "1" -- "1" UserDAO : reads
-ResourceAllocationController "1" -- "1" ResourceDAO : locks and updates
+ResourceAllocationController "1" -- "1" ResourceDAO : reserves through
 ProximityAllocationStrategy "1" -- "1" ResourceDAO : queries candidates
 TaskManagementController "1" -- "1" TaskDAO : persists tasks
 EventManagementController "1" -- "1" EventDAO : persists

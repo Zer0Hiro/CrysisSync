@@ -49,7 +49,7 @@ public class ResourcePoolController {
     /**
      * Sets the status and station of one item (the Task 2 update form), then
      * pushes the updated item to all clients. The audit log shows which client
-     * won the row lock and which was blocked (Task2 B.4).
+     * won the race and which was blocked (Task2 B.4).
      *
      * @param seenVersion the row version the client's update is based on
      * @param clientName  who sent the update, for the audit log
@@ -64,7 +64,7 @@ public class ResourcePoolController {
         }
         if (result == UpdateResult.CONFLICT) {
             auditLog.log(LogType.BLOCKED, equipmentId + ": " + clientName
-                    + " blocked, another client changed it first -> conflict, rolled back");
+                    + " blocked, another client changed it first (version changed) -> conflict, not saved");
             return result;
         }
         if (result == UpdateResult.REFUSED) {
@@ -72,7 +72,7 @@ public class ResourcePoolController {
                     + " refused, only an Available item can be reserved");
             return result;
         }
-        auditLog.log(LogType.LOCK, equipmentId + ": " + clientName + " won the lock (SELECT ... FOR UPDATE)");
+        auditLog.log(LogType.WON, equipmentId + ": " + clientName + " won, its version matched (UPDATE ... WHERE version = ?)");
         auditLog.log(LogType.UPDATE, "UPDATE Equipment " + equipmentId + ": status=" + status
                 + ", station=" + stationId + " -> committed");
 

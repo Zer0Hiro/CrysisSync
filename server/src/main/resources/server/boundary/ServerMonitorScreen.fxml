@@ -63,13 +63,13 @@
         </body>
     </Card>
 
-    <!-- Audit & concurrency log: requests, SELECT / UPDATE, lock won, blocked, broadcasts -->
+    <!-- Audit & concurrency log: requests, SELECT / UPDATE, won, blocked, broadcasts -->
     <Card styleClass="elevated-1" VBox.vgrow="ALWAYS">
         <header>
             <Label text="Audit &amp; Concurrency Log" styleClass="title-4"/>
         </header>
         <subHeader>
-            <Label text="Every request and query; which client won the lock and which were blocked" styleClass="text-small,text-muted"/>
+            <Label text="Every request and query; which client won and which were blocked" styleClass="text-small,text-muted"/>
         </subHeader>
         <body>
             <!-- minHeight keeps the log readable when the window is short;

@@ -284,8 +284,9 @@ Source: [`class_ecb.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/do
 [![Reserve Resource Package](https://github.com/Zer0Hiro/CrysisSync/raw/master/docs/sequence/sequence_reserve.png)](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.png)
 
 *Four flows in one `alt`: (a) reservation and live broadcast to every client,
-(b) the race condition, drawn in `par`: one dispatcher wins the row lock and
-commits, the other waits, gets `rollback()` and a conflict, (c) task cancellation,
+(b) the race condition, drawn in `par`: both dispatchers read the same version,
+one dispatcher's `UPDATE ... WHERE version = ?` commits, the other's changes 0 rows,
+gets `rollback()` and a conflict, (c) task cancellation,
 (d) completion and release. The diagram is large: click it to open it at full size.
 Source: [`sequence_reserve.puml`](https://github.com/Zer0Hiro/CrysisSync/blob/master/docs/sequence/sequence_reserve.puml); model: `G11_Assignment2.vpp`.*
 
@@ -338,22 +339,26 @@ Other patterns in the model, each with its own note in the diagram:
 same available resource at the same time. REQ-18 allows 0 double reservations
 in 1,000 concurrent attempts.
 
-**Approach: pessimistic locking in the database.** All reservations go through
+**Approach: optimistic locking with a version column.** Every resource row has a
+`version` that goes up by 1 on every change. All reservations go through
 `ResourceAllocationController` and then `ResourceDAO.reservePackage`, which
 runs in one JDBC transaction:
 
 1. Turn off auto-commit.
-2. `SELECT ... FOR UPDATE` on every resource of the package, in ascending id
-   order. Locking in a fixed order prevents deadlocks between two packages
-   that share resources.
-3. If every resource is `AVAILABLE`, set each one to `RESERVED`, insert the
-   `ResourceReservation` rows and commit. The task becomes Active (REQ-01).
-4. If any resource is not available, roll back, so none of the package's
-   resources stay reserved (REQ-02). The task stays Ready (REQ-03), and the
-   dispatcher gets a `ReservationResult` with `conflictingResourceId`.
+2. Read the status and `version` of every resource of the package. Nothing is
+   locked, so no request ever waits for another.
+3. If every resource is `AVAILABLE`, reserve each one with
+   `UPDATE ... SET status = 'Reserved', version = version + 1 WHERE id = ? AND version = ?`
+   (the version just read), insert the `ResourceReservation` rows, set the task
+   Active and commit (REQ-01).
+4. If a resource is not available, or one `UPDATE` changes 0 rows because
+   another transaction changed that row after it was read, roll back, so none of
+   the package's resources stay reserved (REQ-02). The task stays Ready (REQ-03),
+   and the dispatcher gets a `ReservationResult` with `conflictingResourceId`.
 
-A second request for the same resource waits on the row lock until the first
-transaction ends. It then reads the new status and fails cleanly.
+MySQL runs two `UPDATE`s of the same row one after the other, so of two
+dispatchers that read the same version only the first one's `UPDATE` matches;
+the second one fails cleanly and never overwrites the first.
 
 **Automatic allocation:** if a resource chosen by `AllocationStrategy` was
 taken by a concurrent allocation, `ResourceAllocationController.retryWithAlternative`
@@ -367,31 +372,31 @@ that was rolled back.
 **In the prototype (Task2 B.4).** The prototype has no tasks or packages yet, so
 the race happens on one Equipment row: several clients set item 101 to
 `Reserved` at the same moment from the update form. `ResourceDAO.updateStatus`
-applies the same approach to that one row, in one JDBC transaction:
+applies the same approach to that one row:
 
-1. Turn off auto-commit.
-2. `SELECT status, version FROM Equipment WHERE equipment_id = ? FOR UPDATE` locks the row.
-3. Every update carries the row `version` the client last saw. If the row's
-   version is different, another client changed the item first: roll back and
-   return `CONFLICT`. So no update, reserving or not, overwrites a change the
-   client has not seen, and a client that double-clicks gets no false conflict
-   (the Update button is disabled until the reply).
-4. Only an `Available` item can be reserved: reserving one that is already
+1. Every update carries the row `version` the client last saw.
+2. `SELECT status, version FROM Equipment WHERE equipment_id = ?` reads the row
+   (no lock). If its version is already different, another client changed the
+   item first: return `CONFLICT`.
+3. Only an `Available` item can be reserved: reserving one that is already
    `Reserved` or `OutOfService` is refused (`REFUSED`, a red error, not a conflict).
-5. Otherwise `UPDATE` the status, station, `last_status_update = NOW()` and
-   `version = version + 1`, and commit. This releases the lock.
+4. `UPDATE Equipment SET status = ?, current_station_id = ?, last_status_update = NOW(),
+   version = version + 1 WHERE equipment_id = ? AND version = ?`. One changed row
+   means this client won. Zero rows means another client's `UPDATE` ran first and
+   changed the version: return `CONFLICT`. Nothing is overwritten either way, and a
+   client that double-clicks gets no false conflict (the Update button is disabled
+   until the reply).
 
 Each client keeps, per item, the row with the highest version, so a late push
 or a late load reply never replaces a newer row on the screen.
 
-`ResourcePoolController` logs `LOCK` for the client that won and `BLOCKED` for
-each client that was refused, and broadcasts the item only after a commit.
+`ResourcePoolController` logs `WON` ("won, its version matched") for the client
+whose update was saved and `BLOCKED` for each client that got a conflict, and
+broadcasts the item only after the update is saved.
 `CrisisSyncServer` answers the refused clients with `CONFLICT`. With three
 clients, one is updated and the other two get a conflict, and all three screens
 show the row as MySQL holds it.
 
-`ResourceDAOLockingTest` checks this against MySQL:
-three simultaneous reservations of 101 give exactly
-one `UPDATED`, and a request waits while another transaction holds the lock.
-Without `FOR UPDATE` the waiting test always fails, and the
-three-client test usually does.
+`ResourceDAOLockingTest` checks this against MySQL: three simultaneous
+reservations of 101 give exactly one `UPDATED` and two `CONFLICT`, and an update
+based on an old version is a `CONFLICT` that changes nothing.

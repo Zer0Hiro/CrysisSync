@@ -31,15 +31,19 @@ public class ResourceDAO {
             + "engine_hours, last_status_update, version "
             + "FROM Equipment ORDER BY equipment_id";
 
-    /** The server sets the time, not the client, and adds 1 to the row's version. */
+    /**
+     * Optimistic locking (Task2 B.4, option A): the UPDATE only changes the row if its version is
+     * still the one the client read. The server sets the time, not the client, and adds 1 to the
+     * version, so every other client holding the old version now loses.
+     */
     private static final String UPDATE_STATUS_SQL =
             "UPDATE Equipment "
             + "SET status = ?, current_station_id = ?, last_status_update = NOW(), version = version + 1 "
-            + "WHERE equipment_id = ?";
+            + "WHERE equipment_id = ? AND version = ?";
 
-    /** Locks the item's row until the transaction ends (pessimistic locking, Task2 B.4). */
-    private static final String LOCK_SQL =
-            "SELECT status, version FROM Equipment WHERE equipment_id = ? FOR UPDATE";
+    /** Reads the row without locking it. */
+    private static final String READ_SQL =
+            "SELECT status, version FROM Equipment WHERE equipment_id = ?";
 
     private final DBConnector connector;
 
@@ -68,60 +72,46 @@ public class ResourceDAO {
     }
 
     /**
-     * Sets the status and station of one item. Locks the row first, so a second request
-     * for the same item waits, then sees the row the first one committed.
+     * Sets the status and station of one item, with optimistic locking: nothing is locked, and
+     * the UPDATE succeeds only if the row's version is still seenVersion. When several clients
+     * update the same item at the same moment, MySQL runs their UPDATEs one after the other;
+     * the first one changes the version, so the others match no row and get CONFLICT.
      *
      * @param seenVersion the row version the client's update is based on
-     * @return CONFLICT if the row changed since the client read it (seenVersion is old),
+     * @return CONFLICT if another client changed the row since this client read it,
      *         REFUSED if the item is to be reserved but is not Available
      */
     public UpdateResult updateStatus(int resourceId, ResourceStatus status, int stationId, int seenVersion)
             throws SQLException {
         try (Connection conn = connector.openConnection()) {
-            // One transaction: nothing is saved until commit(), and the row lock is held until then.
-            conn.setAutoCommit(false);
-            try {
-                ResourceStatus current;
-                int version;
-                // Waits here while another transaction holds the lock on this row, then reads
-                // the status that transaction committed.
-                try (PreparedStatement lock = conn.prepareStatement(LOCK_SQL)) {
-                    lock.setInt(1, resourceId);
-                    try (ResultSet rs = lock.executeQuery()) {
-                        if (!rs.next()) {
-                            conn.rollback();
-                            return UpdateResult.NOT_FOUND;
-                        }
-                        current = statusFromDb(rs.getString("status"));
-                        version = rs.getInt("version");
+            ResourceStatus current;
+            int version;
+            try (PreparedStatement read = conn.prepareStatement(READ_SQL)) {
+                read.setInt(1, resourceId);
+                try (ResultSet rs = read.executeQuery()) {
+                    if (!rs.next()) {
+                        return UpdateResult.NOT_FOUND;
                     }
+                    current = statusFromDb(rs.getString("status"));
+                    version = rs.getInt("version");
                 }
-                // Another client updated the item after this client read it, e.g. it reserved
-                // it first (race condition). This update was based on an old row: refuse it,
-                // so it never overwrites the other client's change.
-                if (version != seenVersion) {
-                    conn.rollback();
-                    return UpdateResult.CONFLICT;
-                }
-                // Only an Available item can be reserved: not one that is already Reserved,
-                // and not a faulty (OutOfService) one.
-                if (status == ResourceStatus.RESERVED && current != ResourceStatus.AVAILABLE) {
-                    conn.rollback();
-                    return UpdateResult.REFUSED;
-                }
-                try (PreparedStatement ps = conn.prepareStatement(UPDATE_STATUS_SQL)) {
-                    ps.setString(1, statusToDb(status));
-                    ps.setInt(2, stationId);
-                    ps.setInt(3, resourceId);
-                    ps.executeUpdate();
-                }
-                // Saves the change and releases the lock, so the next waiting request continues.
-                conn.commit();
-                return UpdateResult.UPDATED;
-            } catch (SQLException e) {
-                // Undo a half-done update and release the lock before reporting the error.
-                conn.rollback();
-                throw e;
+            }
+            // Another client already saved a change this client has not seen.
+            if (version != seenVersion) {
+                return UpdateResult.CONFLICT;
+            }
+            // Only an Available item can be reserved: not one that is already Reserved,
+            // and not a faulty (OutOfService) one.
+            if (status == ResourceStatus.RESERVED && current != ResourceStatus.AVAILABLE) {
+                return UpdateResult.REFUSED;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(UPDATE_STATUS_SQL)) {
+                ps.setString(1, statusToDb(status));
+                ps.setInt(2, stationId);
+                ps.setInt(3, resourceId);
+                ps.setInt(4, seenVersion);
+                // 0 rows: another client's UPDATE changed the version first (race condition).
+                return ps.executeUpdate() == 1 ? UpdateResult.UPDATED : UpdateResult.CONFLICT;
             }
         }
     }

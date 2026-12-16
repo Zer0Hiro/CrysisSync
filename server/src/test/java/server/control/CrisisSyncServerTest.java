@@ -131,7 +131,7 @@ class CrisisSyncServerTest {
         Resource item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Resource.class);
         assertEquals(103, item.getResourceId());
         assertEquals(ResourceStatus.AVAILABLE, item.getStatus());
-        assertTrue(monitor.has(LogType.LOCK, "103"));
+        assertTrue(monitor.has(LogType.WON, "103"));
         assertTrue(monitor.has(LogType.UPDATE, "103"));
         assertTrue(monitor.has(LogType.BROADCAST, "103"));
     }
@@ -196,13 +196,13 @@ class CrisisSyncServerTest {
         Equipment item = pushed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).payloadAs(Equipment.class);
         assertEquals(ResourceStatus.RESERVED, item.getStatus());
         assertEquals(2, item.getVersion());
-        assertTrue(monitor.has(LogType.LOCK, "101"));
+        assertTrue(monitor.has(LogType.WON, "101"));
         assertTrue(monitor.has(LogType.BROADCAST, "101"));
     }
 
     /**
      * Description: three clients reserve item 101 at the same moment (Task2 B.3 race condition).
-     * Expected: one OK and two CONFLICT replies; the monitor shows one LOCK and two BLOCKED lines.
+     * Expected: one OK and two CONFLICT replies; the monitor shows one WON and two BLOCKED lines.
      */
     @Test
     void onlyOneOfThreeSimultaneousReservationsWins() throws Exception {
@@ -229,7 +229,7 @@ class CrisisSyncServerTest {
         }
         assertEquals(1, statuses.stream().filter(s -> s == ResponseStatus.OK).count());
         assertEquals(2, statuses.stream().filter(s -> s == ResponseStatus.CONFLICT).count());
-        assertEquals(1, linesOf(LogType.LOCK, "101"));
+        assertEquals(1, linesOf(LogType.WON, "101"));
         assertEquals(2, linesOf(LogType.BLOCKED, "101"));
     }
 

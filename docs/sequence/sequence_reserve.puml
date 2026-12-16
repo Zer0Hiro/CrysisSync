@@ -21,8 +21,10 @@
 '     Socket hops are asynchronous (->>).
 '   - The session user (dispatcher / commander) is read from the
 '     connection: getInfo(infoType).
-'   - Concurrency: pessimistic locking in ResourceDAO.reservePackage
-'     (SELECT ... FOR UPDATE inside one JDBC transaction). The same
+'   - Concurrency: optimistic locking in ResourceDAO.reservePackage. It
+'     reads each resource's status and version (no lock), then reserves it
+'     with UPDATE ... WHERE version = ?; an UPDATE that changes 0 rows means
+'     another dispatcher was first, and the transaction is rolled back. The same
 '     transaction reserves the resources and sets the task ACTIVE, so the
 '     two never disagree. It returns the conflicting resource id (0 = none).
 '   - A task changes state in the Task entity (markReady / activate /
@@ -108,9 +110,11 @@ alt (a) reservation succeeds
   resDAO -> connB : setAutoCommit(autoCommit)
   resDAO -> connB : prepareStatement(sql)
   note right of connB
-    SELECT ... FOR UPDATE on every resource
-    (ascending id): all AVAILABLE ->
-    UPDATE to RESERVED, insert reservations,
+    SELECT status, version of every resource
+    (no lock): all AVAILABLE ->
+    UPDATE ... SET RESERVED, version + 1
+    WHERE version = ? (1 row each),
+    insert reservations,
     UPDATE Task SET state = ACTIVE
   end note
   resDAO -> connB : commit()
@@ -168,21 +172,22 @@ else (b) race condition: two dispatchers, same resource
     Dispatchers A and B each send a reservation (as in (a)) whose
     package includes resource 101 (AVAILABLE). OCSF runs each
     connection on its own thread, so both run at the same time.
-    B's SELECT ... FOR UPDATE gets the row lock first.
+    Both read 101 AVAILABLE at version v (nothing is locked);
+    MySQL runs their UPDATEs one after the other, and B's runs first.
   end note
-  par Dispatcher B wins the lock
+  par Dispatcher B's update wins
     clientB ->> server : handleMessageFromClient(msg, client)
     server -> taskMgr : requestReservation(taskId, resourceIds, dispatcher)
     taskMgr -> allocCtrl : reserveManually(taskId, resourceIds)
     allocCtrl -> resDAO : reservePackage(taskId, resourceIds)
     resDAO -> connB : setAutoCommit(autoCommit)
     resDAO -> connB : prepareStatement(sql)
-    note right of connB : SELECT ... FOR UPDATE locks 101, reads AVAILABLE
+    note right of connB : reads 101 AVAILABLE, version v; UPDATE ... WHERE version = v changes 1 row
     resDAO -> connB : commit()
-    note right of connB : 101 RESERVED, B's task ACTIVE; lock released. B continues as in (a)
+    note right of connB : 101 RESERVED at version v + 1, B's task ACTIVE. B continues as in (a)
     resDAO --> allocCtrl : conflictingId
     note right of resDAO : conflictingId = 0
-  else Dispatcher A is blocked, then rejected
+  else Dispatcher A's update finds a newer version, then rejected
     clientA ->> server : handleMessageFromClient(msg, client)
     server -> taskMgr : requestReservation(taskId, resourceIds, dispatcher)
     taskMgr -> allocCtrl : reserveManually(taskId, resourceIds)
@@ -190,8 +195,9 @@ else (b) race condition: two dispatchers, same resource
     resDAO -> connA : setAutoCommit(autoCommit)
     resDAO -> connA : prepareStatement(sql)
     note right of connA
-      SELECT ... FOR UPDATE waits for B's lock on 101,
-      then reads RESERVED: the package is not available
+      read 101 AVAILABLE, version v; its UPDATE ... WHERE
+      version = v runs after B's commit and changes 0 rows:
+      the package is not available
     end note
     resDAO -> connA : rollback()
     note right of connA : nothing reserved (REQ-02), task stays READY (REQ-03)

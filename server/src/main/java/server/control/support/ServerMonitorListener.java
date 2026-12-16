@@ -30,6 +30,6 @@ public interface ServerMonitorListener {
     /** Records one plain log line (type INFO). */
     void appendLog(String entry);
 
-    /** Records one log line of the given type (request, lock won, blocked, info). */
+    /** Records one log line of the given type (request, update won, blocked, info). */
     void appendLog(LogType type, String entry);
 }

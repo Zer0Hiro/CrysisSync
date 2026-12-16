@@ -10,9 +10,9 @@ public enum LogType {
     SELECT,
     /** The server wrote to the database (UPDATE). */
     UPDATE,
-    /** A client won the lock on a resource. */
-    LOCK,
-    /** A client was blocked because another client holds the lock (conflict). */
+    /** A client's update won: the row's version still matched (optimistic locking). */
+    WON,
+    /** A client's update was blocked: another client changed the row first (conflict). */
     BLOCKED,
     /** The server sent an update to all connected clients. */
     BROADCAST,

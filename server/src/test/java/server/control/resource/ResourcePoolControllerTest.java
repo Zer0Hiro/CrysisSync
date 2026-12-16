@@ -62,8 +62,8 @@ class ResourcePoolControllerTest {
         assertEquals(UpdateResult.UPDATED, controller.updateEquipment(103, ResourceStatus.AVAILABLE, 1, 1, "pc-1"));
 
         assertEquals(List.of(new FakeResourceDAO.UpdateCall(103, ResourceStatus.AVAILABLE, 1)), dao.updates);
-        assertEquals(List.of(LogType.LOCK, LogType.UPDATE, LogType.BROADCAST), monitor.types());
-        assertTrue(monitor.has(LogType.LOCK, "pc-1 won the lock"));
+        assertEquals(List.of(LogType.WON, LogType.UPDATE, LogType.BROADCAST), monitor.types());
+        assertTrue(monitor.has(LogType.WON, "pc-1 won"));
 
         assertEquals(1, broadcaster.sent.size());
         MessageEnvelope push = broadcaster.sent.get(0);
@@ -133,7 +133,7 @@ class ResourcePoolControllerTest {
         assertEquals(UpdateResult.CONFLICT, controller.updateEquipment(101, ResourceStatus.RESERVED, 3, 1, "pc-2"));
 
         assertEquals(1, broadcaster.sent.size());
-        assertTrue(monitor.has(LogType.LOCK, "pc-1 won the lock"));
+        assertTrue(monitor.has(LogType.WON, "pc-1 won"));
         assertTrue(monitor.has(LogType.BLOCKED, "pc-2 blocked"));
     }
 
